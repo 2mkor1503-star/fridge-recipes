@@ -19,8 +19,8 @@
     <button id="install-btn" class="btn btn-small" hidden>Установить</button>
   </header>
 
-  <nav class="tabs" id="tabs">
-    <button data-tab="fridge" class="active"><span class="ico">🧊</span><span>Холодильник</span></button>
+  <nav class="tabs" id="tabs" aria-label="Разделы">
+    <button data-tab="fridge" class="active" aria-current="page"><span class="ico">🧊</span><span>Холодильник</span></button>
     <button data-tab="recipes"><span class="ico">🍳</span><span>Рецепты</span></button>
     <button data-tab="fav"><span class="ico">⭐</span><span>Избранное</span></button>
     <button data-tab="shop"><span class="ico">🛒</span><span>Покупки</span><i id="shop-badge" class="badge" hidden>0</i></button>
@@ -30,17 +30,20 @@
     <!-- ХОЛОДИЛЬНИК -->
     <section id="tab-fridge" class="tab active">
       <h1>Что у тебя есть?</h1>
-      <p class="hint">Добавь продукты, а приложение подскажет, что из них приготовить. Соль, воду, перец и растительное масло добавлять не нужно.</p>
+      <p class="hint">Добавь продукты, а приложение подскажет, что из них приготовить. Можно писать по-простому: «картошка», «яйцо», «фарш». Соль, воду, перец, растительное масло и соду добавлять не нужно.</p>
 
       <form id="add-form" autocomplete="off">
         <div class="input-wrap">
-          <input id="add-input" type="text" placeholder="Начни вводить: кар…" aria-label="Продукт" enterkeyhint="done">
+          <input id="add-input" type="text" placeholder="Начни вводить: кар…" aria-label="Продукт" enterkeyhint="done" role="combobox" aria-autocomplete="list" aria-controls="suggest" aria-expanded="false">
           <button class="btn" type="submit">Добавить</button>
         </div>
-        <ul id="suggest" class="suggest" hidden></ul>
+        <ul id="suggest" class="suggest" role="listbox" hidden></ul>
       </form>
 
-      <h2>В холодильнике <span id="fridge-count" class="muted"></span></h2>
+      <div class="row-head">
+        <h2>В холодильнике <span id="fridge-count" class="muted"></span></h2>
+        <button id="fridge-clear" class="link-btn" type="button" hidden>Очистить</button>
+      </div>
       <div id="fridge-list" class="chips"></div>
 
       <h2>Быстро добавить</h2>
@@ -52,6 +55,10 @@
     <!-- РЕЦЕПТЫ -->
     <section id="tab-recipes" class="tab">
       <h1>Что приготовить</h1>
+      <div class="search-wrap">
+        <input id="f-search" type="search" placeholder="Поиск: название или продукт…" aria-label="Поиск рецептов" enterkeyhint="search">
+        <button id="f-search-clear" class="search-clear" type="button" aria-label="Очистить поиск" hidden>✕</button>
+      </div>
       <div class="filters">
         <label>Тип
           <select id="f-type">
@@ -114,7 +121,7 @@
     </div>
   </div>
 
-  <div id="toast" class="toast" hidden></div>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden><span id="toast-text"></span><button id="toast-btn" class="toast-btn" type="button" hidden></button></div>
 
   <script src="recipes.js"></script>
   <script src="app.js"></script>

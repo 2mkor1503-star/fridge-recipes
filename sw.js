@@ -1,15 +1,23 @@
 'use strict';
 
-// Сервис-воркер: кэширует файлы приложения, чтобы оно работало без интернета.
-// Если меняешь файлы приложения, увеличь номер версии, чтобы кэш обновился.
-const CACHE = 'iz-holodilnika-v1';
+// Сервис-воркер: хранит копию файлов приложения, чтобы оно работало без интернета.
+//
+// Стратегия «сначала из кэша, потом обновить»: страница открывается мгновенно из копии,
+// а в фоне скачиваются свежие файлы. Если что-то изменилось, страница получает сообщение
+// и предлагает обновиться. Номер версии вручную менять больше не нужно — только если
+// поменялся сам список FILES.
+const CACHE = 'iz-holodilnika-v2';
 const FILES = [
   './', 'index.html', 'style.css', 'app.js', 'recipes.js',
   'manifest.json', 'icon-192.png', 'icon-512.png'
 ];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
+  e.waitUntil(
+    caches.open(CACHE)
+      .then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' }))))
+      .then(() => self.skipWaiting())
+  );
 });
 
 self.addEventListener('activate', e => {
@@ -20,9 +28,48 @@ self.addEventListener('activate', e => {
   );
 });
 
+let notified = false;
+async function notifyUpdate() {
+  if (notified) return;
+  notified = true;
+  setTimeout(() => { notified = false; }, 10000); // одно сообщение на одну пачку изменений
+  // Ждём, пока страница загрузится и начнёт слушать сообщения
+  await new Promise(r => setTimeout(r, 1500));
+  const list = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+  list.forEach(c => c.postMessage('updated'));
+}
+
+// Скачать свежую версию, положить в кэш и сообщить, если файл изменился
+async function revalidate(request, cached) {
+  const fresh = await fetch(request, { cache: 'no-cache' });
+  if (!fresh || !fresh.ok || fresh.type === 'opaque') return fresh;
+  const cache = await caches.open(CACHE);
+  const changed = cached
+    ? (await cached.clone().text()) !== (await fresh.clone().text())
+    : false;
+  await cache.put(request, fresh.clone());
+  if (changed) await notifyUpdate();
+  return fresh;
+}
+
 self.addEventListener('fetch', e => {
-  if (e.request.method !== 'GET') return;
-  e.respondWith(
-    caches.match(e.request).then(hit => hit || fetch(e.request).catch(() => caches.match('index.html')))
-  );
+  const req = e.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin) return; // чужие сайты не трогаем
+
+  // Открытие страницы (в т.ч. по ссылке с #recipe-12) — всегда из index.html
+  const key = req.mode === 'navigate' ? new Request(new URL('index.html', self.registration.scope)) : req;
+
+  e.respondWith((async () => {
+    const cached = await caches.match(key, { ignoreSearch: true });
+    // Копия нужна для сравнения: сам cached уйдёт странице, и читать его второй раз нельзя
+    const update = revalidate(key, cached && cached.clone()).catch(() => null);
+    if (cached) {
+      e.waitUntil(update);
+      return cached;
+    }
+    const fresh = await update;
+    return fresh || (await caches.match('index.html')) || Response.error();
+  })());
 });
