@@ -5,12 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Из холодильника</title>
   <meta name="description" content="Подбор рецептов из тех продуктов, что есть дома">
-  <meta name="theme-color" content="#2e9e5b">
+  <meta name="theme-color" content="#f3f3f1" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1a1b1d" media="(prefers-color-scheme: dark)">
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="icon-192.png">
   <link rel="apple-touch-icon" href="icon-192.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Из холодильника">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400..800&display=swap">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -46,14 +50,13 @@
   </nav>
 
   <main>
-    <!-- ХОЛОДИЛЬНИК -->
     <section id="tab-fridge" class="tab active">
       <h1>Что у тебя есть?</h1>
-      <p class="hint">Добавь продукты, а приложение подскажет, что из них приготовить. Можно писать по-простому: «картошка», «яйцо», «фарш». Соль, воду, перец, растительное масло и соду добавлять не нужно.</p>
+      <p class="hint">Добавь продукты, а я подскажу, что из них приготовить. Соль, воду, перец, масло и соду добавлять не нужно.</p>
 
       <form id="add-form" autocomplete="off">
         <div class="input-wrap">
-          <input id="add-input" type="text" placeholder="Начни вводить: кар…" aria-label="Продукт" enterkeyhint="done" role="combobox" aria-autocomplete="list" aria-controls="suggest" aria-expanded="false">
+          <input id="add-input" type="text" placeholder="Например: картошка" aria-label="Продукт" enterkeyhint="done" role="combobox" aria-autocomplete="list" aria-controls="suggest" aria-expanded="false">
           <button class="btn" type="submit">Добавить</button>
         </div>
         <ul id="suggest" class="suggest" role="listbox" hidden></ul>
@@ -68,10 +71,9 @@
       <h2>Быстро добавить</h2>
       <div id="quick-list" class="chips"></div>
 
-      <button id="go-recipes" class="btn btn-big">Показать рецепты</button>
+      <button id="go-recipes" class="btn btn-big go-cta" type="button"><span id="go-main">Показать рецепты</span><small id="go-sub"></small></button>
     </section>
 
-    <!-- РЕЦЕПТЫ -->
     <section id="tab-recipes" class="tab">
       <h1>Что приготовить</h1>
       <div class="search-row">
@@ -81,18 +83,16 @@
       </div>
       <button id="random-btn" class="btn btn-ghost random-btn" type="button" title="Случайный рецепт из подходящих"><svg class="ic" aria-hidden="true"><use href="#i-dice"/></svg> <span>Случайный</span></button>
       </div>
+      <div id="f-type" class="type-chips" role="group" aria-label="Тип блюда" data-value="все">
+        <button type="button" class="chip chip-on" data-type="все" aria-pressed="true">Все</button>
+        <button type="button" class="chip" data-type="завтрак" aria-pressed="false">Завтраки</button>
+        <button type="button" class="chip" data-type="суп" aria-pressed="false">Супы</button>
+        <button type="button" class="chip" data-type="основное" aria-pressed="false">Основное</button>
+        <button type="button" class="chip" data-type="салат" aria-pressed="false">Салаты</button>
+        <button type="button" class="chip" data-type="десерт" aria-pressed="false">Десерты</button>
+      </div>
       <div class="filters">
-        <label>Тип
-          <select id="f-type">
-            <option value="все">Любой</option>
-            <option value="завтрак">Завтрак</option>
-            <option value="суп">Суп</option>
-            <option value="основное">Основное</option>
-            <option value="салат">Салат</option>
-            <option value="десерт">Десерт</option>
-          </select>
-        </label>
-        <label>Время
+        <label class="inline-select">Время
           <select id="f-time">
             <option value="0">Любое</option>
             <option value="15">до 15 минут</option>
@@ -100,19 +100,17 @@
             <option value="60">до 60 минут</option>
           </select>
         </label>
-        <label class="check"><input type="checkbox" id="f-ready"> Только то, что можно приготовить сразу</label>
+        <label class="check"><input type="checkbox" id="f-ready"> Только без покупок</label>
       </div>
       <p id="recipes-info" class="hint"></p>
-      <div id="recipe-list" class="grid"></div>
+      <div id="recipe-list" class="rlist"></div>
     </section>
 
-    <!-- ИЗБРАННОЕ -->
     <section id="tab-fav" class="tab">
       <h1>Избранное</h1>
-      <div id="fav-list" class="grid"></div>
+      <div id="fav-list" class="rlist"></div>
     </section>
 
-    <!-- ПОКУПКИ -->
     <section id="tab-shop" class="tab">
       <h1>Список покупок</h1>
       <form id="shop-form" autocomplete="off">
@@ -122,10 +120,9 @@
         </div>
       </form>
       <ul id="shop-list" class="shop"></ul>
-      <button id="shop-done" class="btn btn-big" hidden>Купленное — в холодильник</button>
+      <button id="shop-done" class="btn btn-big" hidden>Перенести купленное в холодильник</button>
     </section>
 
-    <!-- КБЖУ -->
     <section id="tab-kbju" class="tab">
       <div class="row-head title-row">
         <h1>Счётчик КБЖУ</h1>
@@ -188,11 +185,10 @@
         <button class="btn" type="submit">Добавить в дневник</button>
       </form>
       </details>
-      <p class="hint small">Штрихкоды и код «Честный знак» ищутся в открытой базе Open Food Facts (нужен интернет). Если товара там нет, перепиши КБЖУ с упаковки один раз — приложение его запомнит. Значения в рецептах и в базе обычных продуктов примерные: они посчитаны по средней пищевой ценности продуктов и указанным количествам.</p>
+      <p class="hint fine-print">Штрихкоды и код «Честный знак» ищутся в открытой базе Open Food Facts (нужен интернет). Если товара там нет, перепиши КБЖУ с упаковки один раз — приложение его запомнит. Значения в рецептах и в базе обычных продуктов примерные: они посчитаны по средней пищевой ценности продуктов и указанным количествам.</p>
     </section>
   </main>
 
-  <!-- Карточка рецепта -->
   <div id="modal" class="modal" hidden>
     <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="m-title">
       <button class="close" id="m-close" aria-label="Закрыть">✕</button>
@@ -201,7 +197,8 @@
       <div id="m-nutr" class="nutr" hidden></div>
       <h3>Ингредиенты</h3>
       <ul id="m-ingr" class="ingr"></ul>
-      <h3>Приготовление <span class="muted small">— нажми на время, чтобы запустить таймер</span></h3>
+      <h3>Приготовление</h3>
+      <p class="hint small steps-hint">Нажми на время в шаге, и запустится таймер.</p>
       <ol id="m-steps" class="steps"></ol>
       <div class="actions">
         <div class="eat-row">
@@ -215,7 +212,6 @@
     </div>
   </div>
 
-  <!-- Добавить продукт: поиск, сканер, вес -->
   <div id="food-modal" class="modal" hidden>
     <div class="sheet food-sheet" role="dialog" aria-modal="true" aria-labelledby="f-title">
       <button class="close" id="f-close" aria-label="Закрыть">✕</button>
@@ -248,7 +244,7 @@
           <input id="f-pname" type="text" placeholder="Например: йогурт клубничный">
         </label>
         <fieldset id="f-per100" class="f-per100">
-          <legend>На 100 г <span id="f-per100-hint" class="muted">— смотри на упаковке</span></legend>
+          <legend>На 100 г<span id="f-per100-hint" class="muted">, как на упаковке</span></legend>
           <div class="manual-nums">
             <label>ккал<input id="f-k" type="text" inputmode="decimal" pattern="[0-9]*[.,]?[0-9]*"></label>
             <label>белки<input id="f-p" type="text" inputmode="decimal" pattern="[0-9]*[.,]?[0-9]*"></label>
@@ -274,7 +270,6 @@
     </div>
   </div>
 
-  <!-- Настройки -->
   <div id="settings-modal" class="modal" hidden>
     <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="s-title">
       <button class="close" id="s-close" aria-label="Закрыть">✕</button>
@@ -295,11 +290,11 @@
         </div>
         <label class="f-field">Активность
           <select id="pr-activity">
-            <option value="1.2">Минимальная — сидячая работа, почти без движения</option>
-            <option value="1.375">Низкая — лёгкие тренировки 1–3 раза в неделю</option>
-            <option value="1.55">Средняя — тренировки 3–5 раз в неделю</option>
-            <option value="1.725">Высокая — интенсивные тренировки 6–7 раз в неделю</option>
-            <option value="1.9">Очень высокая — физическая работа и спорт каждый день</option>
+            <option value="1.2">Минимальная: сидячая работа, почти без движения</option>
+            <option value="1.375">Низкая: лёгкие тренировки 1–3 раза в неделю</option>
+            <option value="1.55">Средняя: тренировки 3–5 раз в неделю</option>
+            <option value="1.725">Высокая: интенсивные тренировки 6–7 раз в неделю</option>
+            <option value="1.9">Очень высокая: физическая работа и спорт каждый день</option>
           </select>
         </label>
         <label class="f-field">Цель

@@ -168,7 +168,7 @@ async function fetchOff(code) {
     const p = data.product, n = p.nutriments || {};
     const kcal = n['energy-kcal_100g'] ?? (n.energy_100g != null ? n.energy_100g / 4.184 : null);
     const name = [p.product_name_ru || p.product_name || p.generic_name_ru, p.brands && p.brands.split(',')[0]]
-      .filter(Boolean).join(' · ');
+      .filter(Boolean).join(', ');
     const per100 = kcal == null ? null : {
       k: Math.round(kcal), p: round1(n.proteins_100g || 0), f: round1(n.fat_100g || 0), c: round1(n.carbohydrates_100g || 0)
     };
@@ -242,7 +242,7 @@ function selectFood(item) {
   const unknown = !item.per100;
   showFoodStep('weigh');
   $('#f-name').textContent = item.name || 'Новый продукт';
-  $('#f-src').textContent = item.src === 'off' ? `Open Food Facts · штрихкод ${item.code}`
+  $('#f-src').textContent = item.src === 'off' ? `Open Food Facts, штрихкод ${item.code}`
     : item.src === 'base' ? 'Обычный продукт, средние значения'
       : item.code ? `Штрихкод ${item.code}` : 'Мой продукт';
   $('#f-pname-wrap').hidden = !unknown && !!item.name;
@@ -262,7 +262,7 @@ function selectFood(item) {
   if (item.serving && item.serving !== item.piece) presets.push([item.serving, 'порция']);
   [50, 100, 150, 200, 250].forEach(g => presets.push([g, `${g} г`]));
   $('#f-presets').innerHTML = presets.map(([g, label]) =>
-    `<button type="button" class="chip" data-grams-preset="${g}">${label}${label.endsWith('г') ? '' : ` · ${Math.round(g)} г`}</button>`).join('');
+    `<button type="button" class="chip" data-grams-preset="${g}">${label}${label.endsWith('г') ? '' : ` (${Math.round(g)} г)`}</button>`).join('');
   renderMealPick();
   updateFoodTotal();
   (unknown ? (item.name ? $('#f-k') : $('#f-pname')) : $('#f-grams')).focus();
@@ -280,7 +280,7 @@ function updateFoodTotal() {
   const box = $('#f-total');
   if (!per || !g) { box.innerHTML = '<div class="nutr-title muted">Укажи КБЖУ на 100 г и вес</div>'; return; }
   const m = g / 100;
-  box.innerHTML = `<div class="nutr-title">В ${fmtN(g)} г</div>
+  box.innerHTML = `<div class="nutr-title">Пищевая ценность: ${fmtN(g)} г</div>
     <div class="nutr-row">
       <div><b>${Math.round(per.k * m)}</b><span>ккал</span></div>
       <div><b>${fmt1(per.p * m)}</b><span>белки, г</span></div>
@@ -319,7 +319,7 @@ function submitFood(e) {
   const list = state.diary[dkey];
   const added = list[list.length - 1];
   closeFood();
-  toast(`+${added.k} ккал · ${whereLabel(dkey, meal)}`, 'Отменить', () => {
+  toast(`${whereLabel(dkey, meal)}: +${added.k} ккал`, 'Отменить', () => {
     state.diary[dkey] = (state.diary[dkey] || []).filter(x => x.id !== added.id);
     persist();
     renderDiary();

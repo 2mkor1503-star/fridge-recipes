@@ -7,6 +7,7 @@
 // и предлагает обновиться. Номер версии вручную менять больше не нужно — только если
 // поменялся сам список FILES.
 const CACHE = 'iz-holodilnika-v5';
+const FONT_CACHE = 'iz-holodilnika-fonts'; // шрифт Golos Text с Google Fonts: качаем один раз и храним
 const FILES = [
   './', 'index.html', 'style.css', 'app.js', 'recipes.js', 'nutrition.js', 'foods.js', 'scanner.js', 'settings.js',
   'manifest.json', 'icon-192.png', 'icon-512.png'
@@ -23,7 +24,7 @@ self.addEventListener('install', e => {
 self.addEventListener('activate', e => {
   e.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+      .then(keys => Promise.all(keys.filter(k => k !== CACHE && k !== FONT_CACHE).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -56,7 +57,18 @@ self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  if (url.origin !== self.location.origin) return; // чужие сайты не трогаем
+  // Шрифт: файлы не меняются, поэтому сначала из кэша, а в сеть — только в первый раз
+  if (url.origin === 'https://fonts.googleapis.com' || url.origin === 'https://fonts.gstatic.com') {
+    e.respondWith(caches.open(FONT_CACHE).then(async cache => {
+      const hit = await cache.match(req);
+      if (hit) return hit;
+      const res = await fetch(req);
+      if (res.ok || res.type === 'opaque') cache.put(req, res.clone());
+      return res;
+    }));
+    return;
+  }
+  if (url.origin !== self.location.origin) return; // остальные чужие сайты не трогаем
 
   // Открытие страницы (в т.ч. по ссылке с #recipe-12) — всегда из index.html
   const key = req.mode === 'navigate' ? new Request(new URL('index.html', self.registration.scope)) : req;

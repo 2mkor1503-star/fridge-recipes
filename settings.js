@@ -61,7 +61,6 @@ function renderCalc() {
   }
   const r = calcNorm(pr);
   const act = ACTIVITY.find(a => a[0] === pr.activity);
-  const goal = GOALS[pr.goal];
   const same = state.goals.k === r.k && state.goals.p === r.p && state.goals.f === r.f && state.goals.c === r.c;
   box.innerHTML = `<div class="calc-k"><b>${fmtN(r.k)}</b> ккал в день</div>
     <div class="nutr-row calc-macros">
@@ -74,7 +73,7 @@ function renderCalc() {
       ${pr.goal === 'lose' ? 'Для похудения −15%.' : pr.goal === 'gain' ? 'Для набора массы +10%.' : ''}
       Индекс массы тела ${r.bmi.toFixed(1).replace('.', ',')}.</p>`;
   $('#calc-apply').disabled = same;
-  $('#calc-apply').textContent = same ? 'Это твоя текущая цель' : `Сделать целью: ${fmtN(r.k)} ккал · ${goal.title.toLowerCase()}`;
+  $('#calc-apply').textContent = same ? 'Это твоя текущая цель' : `Сделать целью: ${fmtN(r.k)} ккал`;
 }
 
 function applyCalc() {
@@ -86,7 +85,7 @@ function applyCalc() {
   persist();
   renderDiary();
   renderCalc();
-  toast(`Цель на день: ${fmtN(r.k)} ккал, Б ${r.p} · Ж ${r.f} · У ${r.c}`);
+  toast(`Цель на день: ${fmtN(r.k)} ккал, Б ${r.p}, Ж ${r.f}, У ${r.c}`);
 }
 
 function fillProfileForm() {
@@ -160,7 +159,7 @@ function renderHints(key, totals) {
   $('#h-list').innerHTML = picks.length ? picks.map(({ r, reasons }) => `<li>
       <button type="button" class="hint" data-hint="${r.id}">
         <span class="hint-name">${esc(r.name)}</span>
-        <span class="hint-meta">${r.nutr.k} ккал · Б ${r.nutr.p} · Ж ${r.nutr.f} · У ${r.nutr.c}${r.time ? ` · ${r.time} мин` : ''}</span>
+        <span class="hint-meta">${r.nutr.k} ккал: Б ${r.nutr.p}, Ж ${r.nutr.f}, У ${r.nutr.c}${r.time ? `; ${r.time} мин` : ''}</span>
         ${reasons.length ? `<span class="hint-why">${esc(reasons.join(', '))}</span>` : ''}
       </button></li>`).join('')
     : '<li class="muted">Подходящих рецептов на такой остаток нет.</li>';
