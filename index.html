@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Из холодильника</title>
+  <meta name="description" content="Подбор рецептов из тех продуктов, что есть дома">
+  <meta name="theme-color" content="#2e9e5b">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icon-192.png">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Из холодильника">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">🥕 <span>Из холодильника</span></div>
+    <button id="install-btn" class="btn btn-small" hidden>Установить</button>
+  </header>
+
+  <nav class="tabs" id="tabs">
+    <button data-tab="fridge" class="active"><span class="ico">🧊</span><span>Холодильник</span></button>
+    <button data-tab="recipes"><span class="ico">🍳</span><span>Рецепты</span></button>
+    <button data-tab="fav"><span class="ico">⭐</span><span>Избранное</span></button>
+    <button data-tab="shop"><span class="ico">🛒</span><span>Покупки</span><i id="shop-badge" class="badge" hidden>0</i></button>
+  </nav>
+
+  <main>
+    <!-- ХОЛОДИЛЬНИК -->
+    <section id="tab-fridge" class="tab active">
+      <h1>Что у тебя есть?</h1>
+      <p class="hint">Добавь продукты, а приложение подскажет, что из них приготовить. Соль, воду, перец и растительное масло добавлять не нужно.</p>
+
+      <form id="add-form" autocomplete="off">
+        <div class="input-wrap">
+          <input id="add-input" type="text" placeholder="Начни вводить: кар…" aria-label="Продукт" enterkeyhint="done">
+          <button class="btn" type="submit">Добавить</button>
+        </div>
+        <ul id="suggest" class="suggest" hidden></ul>
+      </form>
+
+      <h2>В холодильнике <span id="fridge-count" class="muted"></span></h2>
+      <div id="fridge-list" class="chips"></div>
+
+      <h2>Быстро добавить</h2>
+      <div id="quick-list" class="chips"></div>
+
+      <button id="go-recipes" class="btn btn-big">Показать рецепты</button>
+    </section>
+
+    <!-- РЕЦЕПТЫ -->
+    <section id="tab-recipes" class="tab">
+      <h1>Что приготовить</h1>
+      <div class="filters">
+        <label>Тип
+          <select id="f-type">
+            <option value="все">Любой</option>
+            <option value="завтрак">Завтрак</option>
+            <option value="суп">Суп</option>
+            <option value="основное">Основное</option>
+            <option value="салат">Салат</option>
+            <option value="десерт">Десерт</option>
+          </select>
+        </label>
+        <label>Время
+          <select id="f-time">
+            <option value="0">Любое</option>
+            <option value="15">до 15 минут</option>
+            <option value="30">до 30 минут</option>
+            <option value="60">до 60 минут</option>
+          </select>
+        </label>
+        <label class="check"><input type="checkbox" id="f-ready"> Только то, что можно приготовить сразу</label>
+      </div>
+      <p id="recipes-info" class="hint"></p>
+      <div id="recipe-list" class="grid"></div>
+    </section>
+
+    <!-- ИЗБРАННОЕ -->
+    <section id="tab-fav" class="tab">
+      <h1>Избранное</h1>
+      <div id="fav-list" class="grid"></div>
+    </section>
+
+    <!-- ПОКУПКИ -->
+    <section id="tab-shop" class="tab">
+      <h1>Список покупок</h1>
+      <form id="shop-form" autocomplete="off">
+        <div class="input-wrap">
+          <input id="shop-input" type="text" placeholder="Добавить в список…" aria-label="Добавить в список покупок">
+          <button class="btn" type="submit">Добавить</button>
+        </div>
+      </form>
+      <ul id="shop-list" class="shop"></ul>
+      <button id="shop-done" class="btn btn-big" hidden>Купленное — в холодильник</button>
+    </section>
+  </main>
+
+  <!-- Карточка рецепта -->
+  <div id="modal" class="modal" hidden>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="m-title">
+      <button class="close" id="m-close" aria-label="Закрыть">✕</button>
+      <h2 id="m-title"></h2>
+      <div id="m-meta" class="meta"></div>
+      <h3>Ингредиенты</h3>
+      <ul id="m-ingr" class="ingr"></ul>
+      <h3>Приготовление</h3>
+      <ol id="m-steps" class="steps"></ol>
+      <div class="actions">
+        <button class="btn btn-ghost" id="m-fav"></button>
+        <button class="btn" id="m-shop">🛒 Недостающее в покупки</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" hidden></div>
+
+  <script src="recipes.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
