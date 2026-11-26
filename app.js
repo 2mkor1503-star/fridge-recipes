@@ -109,7 +109,9 @@ const state = {
   fav: load('fav', []),         // [id рецепта]
   shop: load('shop', []),       // [{name, done}]
   diary: load('diary', {}),     // { 'ГГГГ-ММ-ДД': [{ id, name, recipeId, portions, k, p, f, c }] }
-  goal: load('goal', 2000),     // цель по калориям в день
+  goals: load('goals', null) || { k: load('goal', 2000) }, // цель на день: { k, p?, f?, c? }
+  settings: { hints: true, ...load('settings', {}) },          // настройки
+  profile: load('profile', null),                              // параметры для расчёта нормы
   timers: load('timers', []),   // [{ id, label, total, end, left, done }]
   diaryDate: null,
   tab: 'fridge',
@@ -259,7 +261,9 @@ function persist() {
   save('fav', state.fav);
   save('shop', state.shop);
   save('diary', state.diary);
-  save('goal', state.goal);
+  save('goals', state.goals);
+  save('settings', state.settings);
+  save('profile', state.profile);
 }
 
 /* ============ Дневник КБЖУ ============ */
@@ -273,25 +277,50 @@ function shiftDate(key, days) {
 function dateLabel(key) {
   if (key === todayKey()) return 'Сегодня';
   if (key === shiftDate(todayKey(), -1)) return 'Вчера';
+  if (key === shiftDate(todayKey(), 1)) return 'Завтра';
   const [y, m, d] = key.split('-').map(Number);
   return new Date(y, m - 1, d).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', weekday: 'short' });
 }
 const fmtN = n => Math.round(n).toLocaleString('ru-RU');
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const PLAN_DAYS = 14; // на сколько дней вперёд можно планировать
 
-// Храним записи только за последние 60 дней
+// Приёмы пищи
+const MEALS = [['breakfast', 'Завтрак'], ['lunch', 'Обед'], ['snack', 'Перекус'], ['dinner', 'Ужин']];
+const MEAL_NAME = Object.fromEntries(MEALS);
+function mealByTime(d = new Date()) {
+  const h = d.getHours();
+  return h < 11 ? 'breakfast' : h < 15 ? 'lunch' : h < 18 ? 'snack' : h < 23 ? 'dinner' : 'snack';
+}
+// У старых записей приёма пищи нет — определяем по времени добавления (оно зашито в id)
+function entryMeal(it) {
+  if (it.meal && MEAL_NAME[it.meal]) return it.meal;
+  const ts = parseInt(String(it.id).slice(0, -4), 36);
+  return Number.isFinite(ts) && ts > 1e12 ? mealByTime(new Date(ts)) : 'snack';
+}
+const isFuture = key => key > todayKey();
+
+// Храним записи только за последние 60 дней (и план на будущее)
 function pruneDiary() {
   const oldest = shiftDate(todayKey(), -60);
   Object.keys(state.diary).forEach(k => { if (k < oldest || !state.diary[k].length) delete state.diary[k]; });
 }
 
-function addToDiary(entry) {
-  const key = todayKey();
-  (state.diary[key] = state.diary[key] || []).push({ id: newId(), portions: 1, ...entry });
+// Добавить запись в дневник: в выбранный день и приём пищи
+function addToDiary(entry, opts = {}) {
+  const key = opts.date || state.diaryDate || todayKey();
+  const meal = opts.meal || entry.meal || mealByTime();
+  (state.diary[key] = state.diary[key] || []).push({ id: newId(), portions: 1, ...entry, meal });
   pruneDiary();
   persist();
   renderDiary();
   return key;
+}
+
+// Подпись «куда добавлено» для уведомлений
+function whereLabel(key, meal) {
+  const day = dateLabel(key);
+  return `${MEAL_NAME[meal] || ''}, ${/^[А-Я]/.test(day) && day.length < 8 ? day.toLowerCase() : day}`;
 }
 
 function dayTotals(items) {
@@ -301,17 +330,37 @@ function dayTotals(items) {
   }, { k: 0, p: 0, f: 0, c: 0 });
 }
 
+function entryHtml(it) {
+  return `<li>
+        <div class="d-name">${it.recipeId ? `<button class="link-btn d-open" data-open="${it.recipeId}">${esc(it.name)}</button>` : esc(it.name)}
+          <small>Б ${fmtN(it.p * it.portions)} · Ж ${fmtN(it.f * it.portions)} · У ${fmtN(it.c * it.portions)}</small></div>
+        ${it.grams ? `<label class="d-portions d-grams">
+          <input type="text" inputmode="decimal" value="${String(it.grams).replace('.', ',')}" data-grams="${it.id}" aria-label="Вес, г"> г
+        </label>` : `<div class="d-portions">
+          <button data-portion="${it.id}" data-delta="-0.5" aria-label="Меньше">−</button>
+          <span>${String(it.portions).replace('.', ',')} порц.</span>
+          <button data-portion="${it.id}" data-delta="0.5" aria-label="Больше">+</button>
+        </div>`}
+        <b class="d-k">${fmtN(it.k * it.portions)}</b>
+        <button class="d-del" data-diary-del="${it.id}" aria-label="Удалить ${esc(it.name)}">✕</button>
+      </li>`;
+}
+
 function renderDiary() {
   if (!state.diaryDate) state.diaryDate = todayKey();
   const key = state.diaryDate;
   const items = state.diary[key] || [];
   const t = dayTotals(items);
-  $('#d-date').textContent = dateLabel(key);
-  $('#d-next').disabled = key >= todayKey();
-  const pct = Math.min(100, state.goal ? t.k / state.goal * 100 : 0);
-  const over = t.k > state.goal;
-  $('#d-kcal').innerHTML = `<b>${fmtN(t.k)}</b> из ${fmtN(state.goal)} ккал`;
-  $('#d-left').textContent = over ? `больше цели на ${fmtN(t.k - state.goal)}` : `осталось ${fmtN(state.goal - t.k)}`;
+  const g = state.goals;
+  const future = isFuture(key);
+  $('#d-date').textContent = dateLabel(key) + (future ? ' · план' : '');
+  $('#d-next').disabled = key >= shiftDate(todayKey(), PLAN_DAYS);
+  $('#d-today').hidden = key === todayKey();
+  const pct = Math.min(100, g.k ? t.k / g.k * 100 : 0);
+  const over = t.k > g.k;
+  $('#d-kcal').innerHTML = `<b>${fmtN(t.k)}</b> из ${fmtN(g.k)} ккал`;
+  $('#d-left').textContent = over ? `больше цели на ${fmtN(t.k - g.k)}`
+    : future ? `ещё ${fmtN(g.k - t.k)} в плане` : `осталось ${fmtN(g.k - t.k)}`;
   $('#d-left').classList.toggle('over', over);
   $('#d-bar').style.width = pct + '%';
   $('#d-bar').classList.toggle('over', over);
@@ -323,22 +372,71 @@ function renderDiary() {
     ? macros.map(([n, , k, cls]) => `<i class="split-${cls}" style="width:${k / ks * 100}%" title="${n}"></i>`).join('')
     : '';
   $('#d-macros').innerHTML = macros
-    .map(([n, g, k, cls]) => `<div class="macro"><span><i class="dot split-${cls}"></i>${n}</span><b>${fmtN(g)} г</b><small>${items.length ? Math.round(k / ks * 100) : 0}% калорий</small></div>`).join('');
-  if ($('#d-goal') !== document.activeElement) $('#d-goal').value = state.goal;
-  $('#d-list').innerHTML = items.length
-    ? items.map(it => `<li>
-        <div class="d-name">${it.recipeId ? `<button class="link-btn d-open" data-open="${it.recipeId}">${esc(it.name)}</button>` : esc(it.name)}
-          <small>Б ${fmtN(it.p * it.portions)} · Ж ${fmtN(it.f * it.portions)} · У ${fmtN(it.c * it.portions)}</small></div>
-        <div class="d-portions">
-          <button data-portion="${it.id}" data-delta="-0.5" aria-label="Меньше">−</button>
-          <span>${String(it.portions).replace('.', ',')} порц.</span>
-          <button data-portion="${it.id}" data-delta="0.5" aria-label="Больше">+</button>
-        </div>
-        <b class="d-k">${fmtN(it.k * it.portions)}</b>
-        <button class="d-del" data-diary-del="${it.id}" aria-label="Удалить ${esc(it.name)}">✕</button>
-      </li>`).join('')
-    : `<li class="empty">${key === todayKey() ? 'Пока ничего. Открой рецепт и нажми «Съел порцию» или добавь вручную ниже.' : 'В этот день записей нет.'}</li>`;
+    .map(([n, gr, k, cls]) => {
+      const target = g[cls];
+      return `<div class="macro"><span><i class="dot split-${cls}"></i>${n}</span>
+        <b class="macro-val">${fmtN(gr)}${target ? `<span class="macro-goal">/${fmtN(target)} г</span>` : ' г'}</b>
+        ${target ? `<i class="macro-bar"><i style="width:${Math.min(100, gr / target * 100)}%" class="split-${cls}${gr > target * 1.1 ? ' over' : ''}"></i></i>`
+          : `<small>${items.length ? Math.round(k / ks * 100) : 0}% калорий</small>`}
+      </div>`;
+    }).join('');
+  if ($('#d-goal') !== document.activeElement) $('#d-goal').value = g.k;
+
+  // Записи по приёмам пищи
+  $('#d-list').innerHTML = MEALS.map(([meal, title]) => {
+    const list = items.filter(it => entryMeal(it) === meal);
+    const mk = list.reduce((s, it) => s + it.k * it.portions, 0);
+    return `<section class="meal${list.length ? '' : ' meal-empty'}">
+      <div class="meal-head">
+        <h3>${title}</h3>
+        <span class="meal-k">${list.length ? `${fmtN(mk)} ккал` : ''}</span>
+        <button class="meal-add" type="button" data-meal-add="${meal}" aria-label="Добавить в «${title}»">
+          <svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg></button>
+      </div>
+      ${list.length ? `<ul class="diary">${list.map(entryHtml).join('')}</ul>` : ''}
+    </section>`;
+  }).join('');
+  $('#d-empty').hidden = items.length > 0;
+  $('#d-empty').textContent = future
+    ? 'Составь меню на этот день: нажми «+» у приёма пищи или открой рецепт и добавь его в план.'
+    : key === todayKey() ? 'Пока ничего. Нажми «+» у приёма пищи, отсканируй товар или открой рецепт и нажми «Съел порцию».'
+      : 'В этот день записей нет.';
+  $('#d-copy').hidden = !items.length;
+  if (typeof renderHints === 'function') renderHints(key, t);
 }
+
+// Повторить меню дня на следующий день (удобно планировать)
+function copyDayForward() {
+  const from = state.diaryDate;
+  const to = shiftDate(from, 1);
+  const src = state.diary[from] || [];
+  if (!src.length) return;
+  const copies = src.map(it => ({ ...it, id: newId(), meal: entryMeal(it) }));
+  state.diary[to] = [...(state.diary[to] || []), ...copies];
+  persist();
+  state.diaryDate = to;
+  renderDiary();
+  toast(`Меню скопировано: ${dateLabel(to).toLowerCase()}`, 'Отменить', () => {
+    const ids = new Set(copies.map(c => c.id));
+    state.diary[to] = (state.diary[to] || []).filter(x => !ids.has(x.id));
+    persist();
+    renderDiary();
+  });
+}
+
+// Запись «по весу»: меняем граммы — пересчитываем КБЖУ
+function changeGrams(id, value) {
+  const it = (state.diary[state.diaryDate] || []).find(x => x.id === id);
+  const g = parseFloat(String(value).replace(',', '.'));
+  if (!it || !it.per100 || !(g > 0)) return renderDiary();
+  const m = g / 100, r1 = n => Math.round(n * 10) / 10;
+  Object.assign(it, { grams: g, k: Math.round(it.per100.k * m), p: r1(it.per100.p * m), f: r1(it.per100.f * m), c: r1(it.per100.c * m) });
+  persist();
+  renderDiary();
+}
+document.addEventListener('change', e => {
+  if (e.target.matches('[data-grams]')) changeGrams(e.target.dataset.grams, e.target.value);
+});
 
 function changePortion(id, delta) {
   const it = (state.diary[state.diaryDate] || []).find(x => x.id === id);
@@ -371,10 +469,11 @@ function addManualDiary() {
   // Если калории не указаны — посчитаем по белкам, жирам и углеводам
   const kcal = k || Math.round(p * 4 + f * 9 + c * 4);
   if (!kcal) { toast('Укажи калории или БЖУ'); return; }
-  state.diaryDate = todayKey();
-  addToDiary({ name, recipeId: null, k: kcal, p, f, c });
+  const meal = $('#dm-meal').value;
+  const key = addToDiary({ name, recipeId: null, k: kcal, p, f, c }, { meal });
   $('#dm-form').reset();
-  toast(`Добавлено: ${name}`);
+  $('#dm-meal').value = meal;
+  toast(`Добавлено: ${name} · ${whereLabel(key, meal)}`);
 }
 
 /* ============ Таймеры ============ */
@@ -646,6 +745,7 @@ function openRecipe(id, fromHistory = false) {
       </div>`;
   }
   $('#m-random').hidden = !state.random;
+  $('#m-meal').value = state.mealHint || mealByTime();
   updateModalButtons();
   $('#modal').hidden = false;
   $('.sheet').scrollTop = 0;
@@ -662,6 +762,8 @@ function updateModalButtons() {
   $('#m-fav').textContent = fav ? '★ В избранном' : '☆ В избранное';
   $('#m-fav').setAttribute('aria-pressed', String(fav));
   $('#m-shop').hidden = evaluate(r).missing.length === 0;
+  const day = state.diaryDate || todayKey();
+  $('#m-eat-label').textContent = isFuture(day) ? `В план: ${dateLabel(day).toLowerCase()}` : day === todayKey() ? 'Съел порцию' : `В дневник: ${dateLabel(day).toLowerCase()}`;
 }
 
 // Закрыть окно. Если оно открыто через историю — шаг назад, остальное сделает popstate.
@@ -718,10 +820,11 @@ function toggleFav() {
 function eatPortion() {
   const r = RECIPES.find(x => x.id === state.openId);
   if (!r || !r.nutr) return;
-  const key = addToDiary({ name: r.name, recipeId: r.id, ...r.nutr });
+  const meal = $('#m-meal').value;
+  const key = addToDiary({ name: r.name, recipeId: r.id, ...r.nutr }, { meal });
   const list = state.diary[key];
   const added = list[list.length - 1];
-  toast(`+${r.nutr.k} ккал в дневник`, 'Отменить', () => {
+  toast(`+${r.nutr.k} ккал · ${whereLabel(key, meal)}`, 'Отменить', () => {
     state.diary[key] = (state.diary[key] || []).filter(x => x.id !== added.id);
     persist();
     renderDiary();
@@ -840,9 +943,11 @@ document.addEventListener('click', e => {
   if (t.id === 'm-random' || t.closest('#random-btn')) return openRandom();
   if (t.id === 'd-prev' || t.id === 'd-next') {
     const next = shiftDate(state.diaryDate, t.id === 'd-prev' ? -1 : 1);
-    if (next <= todayKey()) { state.diaryDate = next; renderDiary(); }
+    if (next <= shiftDate(todayKey(), PLAN_DAYS)) { state.diaryDate = next; renderDiary(); }
     return;
   }
+  if (t.closest('#d-today')) { state.diaryDate = todayKey(); return renderDiary(); }
+  if (t.closest('#d-copy')) return copyDayForward();
   if (t.id === 'shop-done') return moveBoughtToFridge();
   if (t.id === 'f-search-clear') {
     $('#f-search').value = '';
@@ -862,11 +967,11 @@ document.addEventListener('keydown', e => {
   }
   // Фокус не уходит за пределы открытого окна рецепта
   if (e.key === 'Tab' && modalOpen) {
-    const items = $$('.sheet button:not([hidden])');
+    const items = $$('#modal .sheet button:not([hidden])');
     const first = items[0], last = items[items.length - 1];
     if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
     else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
-    else if (!$('.sheet').contains(document.activeElement)) { e.preventDefault(); first.focus(); }
+    else if (!$('#modal .sheet').contains(document.activeElement)) { e.preventDefault(); first.focus(); }
   }
   if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.card')) {
     e.preventDefault();
@@ -905,10 +1010,16 @@ $('#shop-form').addEventListener('submit', e => {
 $('#dm-form').addEventListener('submit', e => { e.preventDefault(); addManualDiary(); });
 $('#d-goal').addEventListener('change', () => {
   const v = Math.round(Number($('#d-goal').value));
-  state.goal = v >= 500 && v <= 10000 ? v : state.goal;
+  if (v >= 500 && v <= 10000 && v !== state.goals.k) {
+    // Ручная цель по калориям: БЖУ масштабируем в той же пропорции
+    const m = v / state.goals.k;
+    ['p', 'f', 'c'].forEach(x => { if (state.goals[x]) state.goals[x] = Math.round(state.goals[x] * m); });
+    state.goals.k = v;
+  }
   persist();
   renderDiary();
 });
+$('#dm-meal').value = mealByTime();
 
 ['#f-type', '#f-time', '#f-ready'].forEach(sel => $(sel).addEventListener('change', renderRecipes));
 $('#f-search').addEventListener('input', () => {

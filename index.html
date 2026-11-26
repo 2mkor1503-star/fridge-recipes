@@ -26,6 +26,10 @@
     <symbol id="i-timer" viewBox="0 0 24 24"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 13.5V9.5M10 2.5h4M18.5 6.5l1.5-1.5"/></symbol>
     <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10-6.5z" fill="currentColor"/></symbol>
     <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8.5 5.5v13M15.5 5.5v13"/></symbol>
+    <symbol id="i-barcode" viewBox="0 0 24 24"><path d="M3.5 7V4.5h3M17.5 4.5h3V7M20.5 17v2.5h-3M6.5 19.5h-3V17"/><path d="M7.5 8v8M10 8v8M12.5 8v8M15.5 8v8M17 8v8"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></symbol>
     <symbol id="i-carrot" viewBox="0 0 24 24"><path d="M14.5 9.5L4 20.5c-.6.6.2 1.4.8.8L16 11z" fill="#f08a24" stroke="#f08a24"/><path d="M14.5 9.5c.2-2.5 1.5-5 3.5-6.5M15.8 10.5c2-.6 4-.4 5.7.7M15 10c1-2.2 3-3.3 5.5-3.5" stroke="#8fd16a"/></symbol>
   </svg>
   <header class="top">
@@ -123,10 +127,16 @@
 
     <!-- КБЖУ -->
     <section id="tab-kbju" class="tab">
-      <h1>Счётчик КБЖУ</h1>
+      <div class="row-head title-row">
+        <h1>Счётчик КБЖУ</h1>
+        <button id="open-settings" class="btn btn-ghost btn-icon" type="button" aria-label="Настройки: норма КБЖУ и подсказки"><svg class="ic" aria-hidden="true"><use href="#i-gear"/></svg></button>
+      </div>
       <div class="day-nav">
         <button id="d-prev" class="btn btn-ghost btn-icon" type="button" aria-label="Предыдущий день">‹</button>
-        <span id="d-date" class="day-label"></span>
+        <div class="day-mid">
+          <span id="d-date" class="day-label"></span>
+          <button id="d-today" class="link-btn" type="button" hidden>к сегодня</button>
+        </div>
         <button id="d-next" class="btn btn-ghost btn-icon" type="button" aria-label="Следующий день">›</button>
       </div>
 
@@ -143,21 +153,42 @@
         </label>
       </div>
 
-      <h2>Что съедено</h2>
-      <ul id="d-list" class="diary"></ul>
+      <div class="kbju-add">
+        <button id="open-scan" class="btn" type="button"><svg class="ic" aria-hidden="true"><use href="#i-barcode"/></svg> Сканировать</button>
+        <button id="open-food" class="btn btn-ghost" type="button"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg> Найти продукт</button>
+      </div>
 
-      <h2>Добавить вручную</h2>
+      <section id="d-hints" class="hints" aria-labelledby="h-title" hidden>
+        <div class="hints-head">
+          <h2 id="h-title"></h2>
+          <button id="h-settings" class="link-btn" type="button">настроить</button>
+        </div>
+        <p id="h-sub" class="hint small"></p>
+        <ul id="h-list" class="hint-list"></ul>
+      </section>
+
+      <h2>Приёмы пищи</h2>
+      <p id="d-empty" class="hint small"></p>
+      <div id="d-list" class="meals"></div>
+      <button id="d-copy" class="link-btn d-copy" type="button" hidden>Повторить это меню на следующий день</button>
+
+      <details class="manual-box">
+      <summary>Ввести КБЖУ вручную, без веса</summary>
       <form id="dm-form" class="manual" autocomplete="off">
-        <input id="dm-name" type="text" placeholder="Например: яблоко, кофе с молоком" aria-label="Название">
+        <div class="input-wrap">
+          <input id="dm-name" type="text" placeholder="Например: кофе с молоком" aria-label="Название">
+          <select id="dm-meal" aria-label="Приём пищи"><option value="breakfast">Завтрак</option><option value="lunch">Обед</option><option value="snack">Перекус</option><option value="dinner">Ужин</option></select>
+        </div>
         <div class="manual-nums">
-          <label>ккал<input id="dm-k" type="number" inputmode="decimal" min="0" step="any"></label>
-          <label>белки<input id="dm-p" type="number" inputmode="decimal" min="0" step="any"></label>
-          <label>жиры<input id="dm-f" type="number" inputmode="decimal" min="0" step="any"></label>
-          <label>углев.<input id="dm-c" type="number" inputmode="decimal" min="0" step="any"></label>
+          <label>ккал<input id="dm-k" type="text" inputmode="decimal" pattern="[0-9]*[.,]?[0-9]*"></label>
+          <label>белки<input id="dm-p" type="text" inputmode="decimal" pattern="[0-9]*[.,]?[0-9]*"></label>
+          <label>жиры<input id="dm-f" type="text" inputmode="decimal" pattern="[0-9]*[.,]?[0-9]*"></label>
+          <label>углев.<input id="dm-c" type="text" inputmode="decimal" pattern="[0-9]*[.,]?[0-9]*"></label>
         </div>
         <button class="btn" type="submit">Добавить в дневник</button>
       </form>
-      <p class="hint small">Значения в рецептах примерные: они посчитаны по средней пищевой ценности продуктов и указанным количествам.</p>
+      </details>
+      <p class="hint small">Штрихкоды и код «Честный знак» ищутся в открытой базе Open Food Facts (нужен интернет). Если товара там нет, перепиши КБЖУ с упаковки один раз — приложение его запомнит. Значения в рецептах и в базе обычных продуктов примерные: они посчитаны по средней пищевой ценности продуктов и указанным количествам.</p>
     </section>
   </main>
 
@@ -173,11 +204,118 @@
       <h3>Приготовление <span class="muted small">— нажми на время, чтобы запустить таймер</span></h3>
       <ol id="m-steps" class="steps"></ol>
       <div class="actions">
-        <button class="btn" id="m-eat"><svg class="ic" aria-hidden="true"><use href="#i-plate"/></svg> Съел порцию</button>
+        <div class="eat-row">
+          <select id="m-meal" aria-label="Приём пищи"><option value="breakfast">Завтрак</option><option value="lunch">Обед</option><option value="snack">Перекус</option><option value="dinner">Ужин</option></select>
+          <button class="btn" id="m-eat"><svg class="ic" aria-hidden="true"><use href="#i-plate"/></svg> <span id="m-eat-label">Съел порцию</span></button>
+        </div>
         <button class="btn btn-ghost" id="m-fav"></button>
         <button class="btn btn-ghost" id="m-shop"><svg class="ic" aria-hidden="true"><use href="#i-basket"/></svg> Недостающее в покупки</button>
         <button class="btn btn-ghost" id="m-random" hidden><svg class="ic" aria-hidden="true"><use href="#i-dice"/></svg> Другой случайный</button>
       </div>
+    </div>
+  </div>
+
+  <!-- Добавить продукт: поиск, сканер, вес -->
+  <div id="food-modal" class="modal" hidden>
+    <div class="sheet food-sheet" role="dialog" aria-modal="true" aria-labelledby="f-title">
+      <button class="close" id="f-close" aria-label="Закрыть">✕</button>
+      <h2 id="f-title">Добавить продукт</h2>
+
+      <div id="f-pick">
+        <div id="f-scan" class="scan-box" hidden>
+          <video id="f-video" playsinline muted></video>
+          <div class="scan-frame" aria-hidden="true"></div>
+          <p id="f-scan-hint" class="scan-hint"></p>
+          <button id="f-scan-stop" class="btn btn-small scan-stop" type="button">Выключить камеру</button>
+        </div>
+        <button id="f-scan-btn" class="btn btn-wide" type="button"><svg class="ic" aria-hidden="true"><use href="#i-barcode"/></svg> Сканировать штрихкод или «Честный знак»</button>
+        <form id="f-code-form" class="input-wrap f-code" autocomplete="off">
+          <input id="f-code" type="text" inputmode="numeric" placeholder="или цифры штрихкода" aria-label="Цифры штрихкода">
+          <button class="btn btn-ghost" type="submit">Найти</button>
+        </form>
+        <div class="search-wrap f-search">
+          <input id="f-q" type="search" placeholder="Поиск: гречка, яблоко, творог 5%…" aria-label="Поиск продукта" enterkeyhint="search">
+        </div>
+        <div id="f-results-title" class="f-results-title"></div>
+        <ul id="f-results" class="f-results"></ul>
+      </div>
+
+      <p id="f-loading" class="hint f-loading" hidden></p>
+
+      <form id="f-weigh" class="f-weigh" autocomplete="off" hidden>
+        <div class="f-prod"><b id="f-name"></b><small id="f-src" class="muted"></small></div>
+        <label id="f-pname-wrap" class="f-field">Название
+          <input id="f-pname" type="text" placeholder="Например: йогурт клубничный">
+        </label>
+        <fieldset id="f-per100" class="f-per100">
+          <legend>На 100 г <span id="f-per100-hint" class="muted">— смотри на упаковке</span></legend>
+          <div class="manual-nums">
+            <label>ккал<input id="f-k" type="text" inputmode="decimal" pattern="[0-9]*[.,]?[0-9]*"></label>
+            <label>белки<input id="f-p" type="text" inputmode="decimal" pattern="[0-9]*[.,]?[0-9]*"></label>
+            <label>жиры<input id="f-f" type="text" inputmode="decimal" pattern="[0-9]*[.,]?[0-9]*"></label>
+            <label>углев.<input id="f-c" type="text" inputmode="decimal" pattern="[0-9]*[.,]?[0-9]*"></label>
+          </div>
+        </fieldset>
+        <label class="f-field f-grams-field">Сколько съел, грамм
+          <input id="f-grams" type="text" inputmode="decimal" pattern="[0-9]*[.,]?[0-9]*">
+        </label>
+        <div id="f-presets" class="chips f-presets"></div>
+        <div class="f-meal-box">
+          <div class="f-meal-title">Приём пищи, <span id="f-meal-day"></span></div>
+          <div id="f-meal" class="chips"></div>
+        </div>
+        <div id="f-total" class="nutr"></div>
+        <label id="f-remember-wrap" class="check"><input type="checkbox" id="f-remember" checked> Запомнить продукт</label>
+        <div class="actions">
+          <button id="f-back" class="btn btn-ghost" type="button">Назад</button>
+          <button class="btn" type="submit">Добавить в дневник</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Настройки -->
+  <div id="settings-modal" class="modal" hidden>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="s-title">
+      <button class="close" id="s-close" aria-label="Закрыть">✕</button>
+      <h2 id="s-title">Настройки</h2>
+
+      <h3>Норма КБЖУ</h3>
+      <p class="hint small">Посчитаем, сколько калорий, белков, жиров и углеводов тебе нужно в день.</p>
+      <form id="calc-form" class="calc-form" autocomplete="off">
+        <fieldset class="seg">
+          <legend>Пол</legend>
+          <label><input type="radio" name="sex" value="f"> Женский</label>
+          <label><input type="radio" name="sex" value="m"> Мужской</label>
+        </fieldset>
+        <div class="calc-nums">
+          <label>Возраст<input id="pr-age" type="text" inputmode="numeric"></label>
+          <label>Рост, см<input id="pr-height" type="text" inputmode="numeric"></label>
+          <label>Вес, кг<input id="pr-weight" type="text" inputmode="decimal"></label>
+        </div>
+        <label class="f-field">Активность
+          <select id="pr-activity">
+            <option value="1.2">Минимальная — сидячая работа, почти без движения</option>
+            <option value="1.375">Низкая — лёгкие тренировки 1–3 раза в неделю</option>
+            <option value="1.55">Средняя — тренировки 3–5 раз в неделю</option>
+            <option value="1.725">Высокая — интенсивные тренировки 6–7 раз в неделю</option>
+            <option value="1.9">Очень высокая — физическая работа и спорт каждый день</option>
+          </select>
+        </label>
+        <label class="f-field">Цель
+          <select id="pr-goal">
+            <option value="lose">Похудеть</option>
+            <option value="keep">Поддерживать вес</option>
+            <option value="gain">Набрать массу</option>
+          </select>
+        </label>
+      </form>
+      <div id="calc-result" class="calc-result" aria-live="polite"></div>
+      <button id="calc-apply" class="btn btn-wide" type="button">Сделать целью</button>
+      <p class="hint small">Расчёт по формуле Миффлина — Сан Жеора, это ориентир, а не медицинская рекомендация. При беременности, болезнях и для детей норму лучше обсудить с врачом.</p>
+
+      <h3>Подсказки</h3>
+      <label class="check switch-row"><input type="checkbox" id="set-hints"> Подсказывать рецепты, чтобы добрать КБЖУ за день</label>
     </div>
   </div>
 
@@ -187,6 +325,9 @@
 
   <script src="recipes.js"></script>
   <script src="nutrition.js"></script>
+  <script src="foods.js"></script>
   <script src="app.js"></script>
+  <script src="scanner.js"></script>
+  <script src="settings.js"></script>
 </body>
 </html>
