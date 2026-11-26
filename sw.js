@@ -6,9 +6,9 @@
 // а в фоне скачиваются свежие файлы. Если что-то изменилось, страница получает сообщение
 // и предлагает обновиться. Номер версии вручную менять больше не нужно — только если
 // поменялся сам список FILES.
-const CACHE = 'iz-holodilnika-v2';
+const CACHE = 'iz-holodilnika-v3';
 const FILES = [
-  './', 'index.html', 'style.css', 'app.js', 'recipes.js',
+  './', 'index.html', 'style.css', 'app.js', 'recipes.js', 'nutrition.js',
   'manifest.json', 'icon-192.png', 'icon-512.png'
 ];
 

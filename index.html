@@ -24,6 +24,7 @@
     <button data-tab="recipes"><span class="ico">🍳</span><span>Рецепты</span></button>
     <button data-tab="fav"><span class="ico">⭐</span><span>Избранное</span></button>
     <button data-tab="shop"><span class="ico">🛒</span><span>Покупки</span><i id="shop-badge" class="badge" hidden>0</i></button>
+    <button data-tab="kbju"><span class="ico">📊</span><span>КБЖУ</span></button>
   </nav>
 
   <main>
@@ -55,9 +56,12 @@
     <!-- РЕЦЕПТЫ -->
     <section id="tab-recipes" class="tab">
       <h1>Что приготовить</h1>
+      <div class="search-row">
       <div class="search-wrap">
         <input id="f-search" type="search" placeholder="Поиск: название или продукт…" aria-label="Поиск рецептов" enterkeyhint="search">
         <button id="f-search-clear" class="search-clear" type="button" aria-label="Очистить поиск" hidden>✕</button>
+      </div>
+      <button id="random-btn" class="btn btn-ghost random-btn" type="button" title="Случайный рецепт из подходящих">🎲 <span>Случайный</span></button>
       </div>
       <div class="filters">
         <label>Тип
@@ -102,6 +106,44 @@
       <ul id="shop-list" class="shop"></ul>
       <button id="shop-done" class="btn btn-big" hidden>Купленное — в холодильник</button>
     </section>
+
+    <!-- КБЖУ -->
+    <section id="tab-kbju" class="tab">
+      <h1>Счётчик КБЖУ</h1>
+      <div class="day-nav">
+        <button id="d-prev" class="btn btn-ghost btn-icon" type="button" aria-label="Предыдущий день">‹</button>
+        <span id="d-date" class="day-label"></span>
+        <button id="d-next" class="btn btn-ghost btn-icon" type="button" aria-label="Следующий день">›</button>
+      </div>
+
+      <div class="kbju-card">
+        <div class="kbju-top">
+          <div id="d-kcal" class="kbju-kcal"></div>
+          <div id="d-left" class="kbju-left"></div>
+        </div>
+        <div class="bar bar-big"><i id="d-bar"></i></div>
+        <div id="d-macros" class="macros"></div>
+        <label class="goal">Цель на день
+          <input id="d-goal" type="number" inputmode="numeric" min="500" max="10000" step="50"> ккал
+        </label>
+      </div>
+
+      <h2>Что съедено</h2>
+      <ul id="d-list" class="diary"></ul>
+
+      <h2>Добавить вручную</h2>
+      <form id="dm-form" class="manual" autocomplete="off">
+        <input id="dm-name" type="text" placeholder="Например: яблоко, кофе с молоком" aria-label="Название">
+        <div class="manual-nums">
+          <label>ккал<input id="dm-k" type="number" inputmode="decimal" min="0" step="any"></label>
+          <label>белки<input id="dm-p" type="number" inputmode="decimal" min="0" step="any"></label>
+          <label>жиры<input id="dm-f" type="number" inputmode="decimal" min="0" step="any"></label>
+          <label>углев.<input id="dm-c" type="number" inputmode="decimal" min="0" step="any"></label>
+        </div>
+        <button class="btn" type="submit">Добавить в дневник</button>
+      </form>
+      <p class="hint small">Значения в рецептах примерные: они посчитаны по средней пищевой ценности продуктов и указанным количествам.</p>
+    </section>
   </main>
 
   <!-- Карточка рецепта -->
@@ -110,20 +152,26 @@
       <button class="close" id="m-close" aria-label="Закрыть">✕</button>
       <h2 id="m-title"></h2>
       <div id="m-meta" class="meta"></div>
+      <div id="m-nutr" class="nutr" hidden></div>
       <h3>Ингредиенты</h3>
       <ul id="m-ingr" class="ingr"></ul>
-      <h3>Приготовление</h3>
+      <h3>Приготовление <span class="muted small">— нажми на время, чтобы запустить таймер</span></h3>
       <ol id="m-steps" class="steps"></ol>
       <div class="actions">
+        <button class="btn" id="m-eat">🍽 Съел порцию</button>
         <button class="btn btn-ghost" id="m-fav"></button>
-        <button class="btn" id="m-shop">🛒 Недостающее в покупки</button>
+        <button class="btn btn-ghost" id="m-shop">🛒 Недостающее в покупки</button>
+        <button class="btn btn-ghost" id="m-random" hidden>🎲 Другой случайный</button>
       </div>
     </div>
   </div>
 
+  <div id="timers" class="timers" aria-live="polite" hidden></div>
+
   <div id="toast" class="toast" role="status" aria-live="polite" hidden><span id="toast-text"></span><button id="toast-btn" class="toast-btn" type="button" hidden></button></div>
 
   <script src="recipes.js"></script>
+  <script src="nutrition.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

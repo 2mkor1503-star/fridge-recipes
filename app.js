@@ -38,6 +38,48 @@ RECIPES.forEach(r => {
   r.search = norm(r.name + ' ' + r.type + ' ' + r.items.join(' '));
 });
 
+/* ============ КБЖУ ============ */
+// Количество из рецепта («3 шт», «2 ст. л.», «для жарки») → граммы
+function amountToGrams(ingredient, text, servings) {
+  const t = norm(text || '');
+  const uw = (typeof UNIT_WEIGHTS === 'object' && UNIT_WEIGHTS[ingredient]) || {};
+  if (!t || /по вкусу|горошком|щепотка/.test(t)) return 0;
+  if (t === 'для жарки') return (VAGUE_WEIGHTS['для жарки'] || {})[ingredient] || 0;
+  if (t === 'для подачи') return VAGUE_WEIGHTS['для подачи'].perServing * (servings || 1);
+  if (t === 'немного') return 10;
+  if (t === 'пучок') return uw['пучок'] || 30;
+  const m = t.match(/^([\d,.]+|½|¼)\s*(.*)$/);
+  if (!m) return 0;
+  const n = m[1] === '½' ? 0.5 : m[1] === '¼' ? 0.25 : parseFloat(m[1].replace(',', '.'));
+  const unit = m[2];
+  if (unit === 'г' || unit === 'мл') return n;
+  if (unit === 'л') return n * 1000;
+  if (unit === 'шт') return n * (uw['шт'] || 100);
+  if (unit === 'ст. л.') return n * (uw['ст. л.'] || 15);
+  if (unit === 'ч. л.') return n * (uw['ч. л.'] || 5);
+  if (unit.startsWith('зубчик')) return n * (uw['зубчик'] || 5);
+  if (unit.startsWith('головк')) return n * (uw['головка'] || 50);
+  if (unit.startsWith('ломтик')) return n * (uw['ломтик'] || 30);
+  if (unit.startsWith('лист')) return n * (uw['лист'] || 80);
+  if (unit.startsWith('банк')) return n * (uw['банка'] || 250);
+  return 0;
+}
+
+// КБЖУ на одну порцию рецепта: { k, p, f, c }
+function recipeNutrition(r) {
+  const total = { k: 0, p: 0, f: 0, c: 0 };
+  if (typeof NUTRITION !== 'object') return null;
+  r.items.forEach(i => {
+    const n = NUTRITION[i];
+    if (!n) return;
+    const g = amountToGrams(i, r.amounts[i], r.servings) / 100;
+    total.k += n[0] * g; total.p += n[1] * g; total.f += n[2] * g; total.c += n[3] * g;
+  });
+  const s = r.servings || 1;
+  return { k: Math.round(total.k / s), p: Math.round(total.p / s), f: Math.round(total.f / s), c: Math.round(total.c / s) };
+}
+RECIPES.forEach(r => { r.nutr = recipeNutrition(r); });
+
 // Все «настоящие» ингредиенты из базы рецептов (без соли, воды и т.п.)
 const ALL_INGREDIENTS = [...new Set(RECIPES.flatMap(r => r.need))].sort((a, b) => a.localeCompare(b, 'ru'));
 const CANON = new Map(ALL_INGREDIENTS.map(i => [norm(i), i]));
@@ -66,8 +108,13 @@ const state = {
   fridge: load('fridge', []),   // ['картофель', ...]
   fav: load('fav', []),         // [id рецепта]
   shop: load('shop', []),       // [{name, done}]
+  diary: load('diary', {}),     // { 'ГГГГ-ММ-ДД': [{ id, name, recipeId, portions, k, p, f, c }] }
+  goal: load('goal', 2000),     // цель по калориям в день
+  timers: load('timers', []),   // [{ id, label, total, end, left, done }]
+  diaryDate: null,
   tab: 'fridge',
-  openId: null
+  openId: null,
+  random: false                 // рецепт открыт кнопкой «Случайный»
 };
 
 let fridgeSet = new Set();
@@ -127,7 +174,7 @@ function renderCard({ r, e }) {
   }
   return `<article class="card" data-open="${r.id}" tabindex="0" role="button" aria-label="${esc(r.name)}">
     <div class="card-top"><h3>${esc(r.name)}</h3>${state.fav.includes(r.id) ? '<span class="star" aria-label="В избранном">★</span>' : ''}</div>
-    <div class="meta">${esc(cap(r.type))} · ${r.time} мин${r.servings ? ` · ${r.servings} порц.` : ''}</div>
+    <div class="meta">${esc(cap(r.type))} · ${r.time} мин${r.nutr ? ` · ${r.nutr.k} ккал` : ''}</div>
     ${state.fridge.length ? `<div class="bar"><i style="width:${pct}%"></i></div>` : ''}
     <div class="match">${status}</div>${miss}
   </article>`;
@@ -203,6 +250,7 @@ function renderAll() {
   renderRecipes();
   renderFav();
   renderShop();
+  renderDiary();
 }
 
 function persist() {
@@ -210,6 +258,259 @@ function persist() {
   save('fridge', state.fridge);
   save('fav', state.fav);
   save('shop', state.shop);
+  save('diary', state.diary);
+  save('goal', state.goal);
+}
+
+/* ============ Дневник КБЖУ ============ */
+const pad2 = n => String(n).padStart(2, '0');
+const dateKey = d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+const todayKey = () => dateKey(new Date());
+function shiftDate(key, days) {
+  const [y, m, d] = key.split('-').map(Number);
+  return dateKey(new Date(y, m - 1, d + days));
+}
+function dateLabel(key) {
+  if (key === todayKey()) return 'Сегодня';
+  if (key === shiftDate(todayKey(), -1)) return 'Вчера';
+  const [y, m, d] = key.split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', weekday: 'short' });
+}
+const fmtN = n => Math.round(n).toLocaleString('ru-RU');
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+
+// Храним записи только за последние 60 дней
+function pruneDiary() {
+  const oldest = shiftDate(todayKey(), -60);
+  Object.keys(state.diary).forEach(k => { if (k < oldest || !state.diary[k].length) delete state.diary[k]; });
+}
+
+function addToDiary(entry) {
+  const key = todayKey();
+  (state.diary[key] = state.diary[key] || []).push({ id: newId(), portions: 1, ...entry });
+  pruneDiary();
+  persist();
+  renderDiary();
+  return key;
+}
+
+function dayTotals(items) {
+  return items.reduce((t, it) => {
+    t.k += it.k * it.portions; t.p += it.p * it.portions; t.f += it.f * it.portions; t.c += it.c * it.portions;
+    return t;
+  }, { k: 0, p: 0, f: 0, c: 0 });
+}
+
+function renderDiary() {
+  if (!state.diaryDate) state.diaryDate = todayKey();
+  const key = state.diaryDate;
+  const items = state.diary[key] || [];
+  const t = dayTotals(items);
+  $('#d-date').textContent = dateLabel(key);
+  $('#d-next').disabled = key >= todayKey();
+  const pct = Math.min(100, state.goal ? t.k / state.goal * 100 : 0);
+  const over = t.k > state.goal;
+  $('#d-kcal').innerHTML = `<b>${fmtN(t.k)}</b> из ${fmtN(state.goal)} ккал`;
+  $('#d-left').textContent = over ? `больше цели на ${fmtN(t.k - state.goal)}` : `осталось ${fmtN(state.goal - t.k)}`;
+  $('#d-left').classList.toggle('over', over);
+  $('#d-bar').style.width = pct + '%';
+  $('#d-bar').classList.toggle('over', over);
+  // Доля калорий из белков, жиров и углеводов
+  const kp = t.p * 4, kf = t.f * 9, kc = t.c * 4, ks = kp + kf + kc || 1;
+  $('#d-macros').innerHTML = [['Белки', t.p, kp, 'p'], ['Жиры', t.f, kf, 'f'], ['Углеводы', t.c, kc, 'c']]
+    .map(([n, g, k, cls]) => `<div class="macro macro-${cls}"><span>${n}</span><b>${fmtN(g)} г</b><small>${items.length ? Math.round(k / ks * 100) : 0}%</small></div>`).join('');
+  if ($('#d-goal') !== document.activeElement) $('#d-goal').value = state.goal;
+  $('#d-list').innerHTML = items.length
+    ? items.map(it => `<li>
+        <div class="d-name">${it.recipeId ? `<button class="link-btn d-open" data-open="${it.recipeId}">${esc(it.name)}</button>` : esc(it.name)}
+          <small>Б ${fmtN(it.p * it.portions)} · Ж ${fmtN(it.f * it.portions)} · У ${fmtN(it.c * it.portions)}</small></div>
+        <div class="d-portions">
+          <button data-portion="${it.id}" data-delta="-0.5" aria-label="Меньше">−</button>
+          <span>${String(it.portions).replace('.', ',')} порц.</span>
+          <button data-portion="${it.id}" data-delta="0.5" aria-label="Больше">+</button>
+        </div>
+        <b class="d-k">${fmtN(it.k * it.portions)}</b>
+        <button class="d-del" data-diary-del="${it.id}" aria-label="Удалить ${esc(it.name)}">✕</button>
+      </li>`).join('')
+    : `<li class="empty">${key === todayKey() ? 'Пока ничего. Открой рецепт и нажми «Съел порцию» или добавь вручную ниже.' : 'В этот день записей нет.'}</li>`;
+}
+
+function changePortion(id, delta) {
+  const it = (state.diary[state.diaryDate] || []).find(x => x.id === id);
+  if (!it) return;
+  it.portions = Math.max(0.5, Math.round((it.portions + delta) * 2) / 2);
+  persist();
+  renderDiary();
+}
+
+function deleteDiaryItem(id) {
+  const key = state.diaryDate;
+  const list = state.diary[key] || [];
+  const idx = list.findIndex(x => x.id === id);
+  if (idx < 0) return;
+  const [removed] = list.splice(idx, 1);
+  persist();
+  renderDiary();
+  toast(`Удалено: ${removed.name}`, 'Вернуть', () => {
+    (state.diary[key] = state.diary[key] || []).splice(idx, 0, removed);
+    persist();
+    renderDiary();
+  });
+}
+
+function addManualDiary() {
+  const num = sel => Math.max(0, parseFloat(String($(sel).value).replace(',', '.')) || 0);
+  const name = $('#dm-name').value.trim();
+  const k = num('#dm-k'), p = num('#dm-p'), f = num('#dm-f'), c = num('#dm-c');
+  if (!name) { toast('Напиши, что ты съел'); $('#dm-name').focus(); return; }
+  // Если калории не указаны — посчитаем по белкам, жирам и углеводам
+  const kcal = k || Math.round(p * 4 + f * 9 + c * 4);
+  if (!kcal) { toast('Укажи калории или БЖУ'); return; }
+  state.diaryDate = todayKey();
+  addToDiary({ name, recipeId: null, k: kcal, p, f, c });
+  $('#dm-form').reset();
+  toast(`Добавлено: ${name}`);
+}
+
+/* ============ Таймеры ============ */
+// «20 минут», «5–7 минут», «1 час», «30 секунд» в тексте шага → секунды
+const TIME_RE = /(\d+(?:,\d+)?)(?:\s*[–-]\s*(\d+(?:,\d+)?))?\s+(секунд[уы]?|минут[уы]?|час(?:а|ов)?)(?![а-яё])/gi;
+function durationSeconds(a, b, unit) {
+  const n = parseFloat((b || a).replace(',', '.'));
+  const u = unit.toLowerCase();
+  return Math.round(n * (u.startsWith('сек') ? 1 : u.startsWith('мин') ? 60 : 3600));
+}
+
+function stepHtml(text, recipe, stepNo) {
+  return esc(text).replace(TIME_RE, (all, a, b, unit) => {
+    const secs = durationSeconds(a, b, unit);
+    return `<button class="tmr" type="button" data-timer="${secs}" data-step="${stepNo}" title="Запустить таймер">⏱ ${all}</button>`;
+  });
+}
+
+function fmtTime(sec) {
+  sec = Math.max(0, Math.ceil(sec));
+  const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60;
+  return h ? `${h}:${pad2(m)}:${pad2(s)}` : `${pad2(m)}:${pad2(s)}`;
+}
+
+const timerLeft = t => t.done ? 0 : t.left != null ? t.left : (t.end - Date.now()) / 1000;
+
+let audioCtx = null;
+function unlockAudio() {
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+  } catch { audioCtx = null; }
+}
+
+function beep() {
+  if (!audioCtx) return;
+  const t0 = audioCtx.currentTime;
+  for (let i = 0; i < 6; i++) {
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = 'sine';
+    o.frequency.value = i % 2 ? 660 : 880;
+    const st = t0 + i * 0.35;
+    g.gain.setValueAtTime(0.0001, st);
+    g.gain.exponentialRampToValueAtTime(0.4, st + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, st + 0.3);
+    o.connect(g).connect(audioCtx.destination);
+    o.start(st);
+    o.stop(st + 0.32);
+  }
+}
+
+async function notifyTimer(label) {
+  if (!('Notification' in window) || Notification.permission !== 'granted') return;
+  const opts = { body: label, icon: 'icon-192.png', tag: 'timer-' + label, vibrate: [300, 150, 300] };
+  try {
+    const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
+    if (reg) return reg.showNotification('⏰ Таймер готов', opts);
+    new Notification('⏰ Таймер готов', opts);
+  } catch { /* уведомления недоступны */ }
+}
+
+function startTimer(secs, label) {
+  unlockAudio();
+  if (state.timers.some(t => !t.done && t.label === label)) { toast('Этот таймер уже идёт'); return; }
+  state.timers.push({ id: newId(), label, total: secs, end: Date.now() + secs * 1000, left: null, done: false });
+  saveTimers();
+  renderTimers();
+  toast(`Таймер на ${fmtTime(secs)} запущен`);
+  if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => {});
+}
+
+function saveTimers() { save('timers', state.timers); }
+
+function toggleTimer(id) {
+  const t = state.timers.find(x => x.id === id);
+  if (!t || t.done) return;
+  unlockAudio();
+  if (t.left != null) { t.end = Date.now() + t.left * 1000; t.left = null; }
+  else t.left = timerLeft(t);
+  saveTimers();
+  renderTimers();
+}
+
+function removeTimer(id) {
+  state.timers = state.timers.filter(x => x.id !== id);
+  saveTimers();
+  renderTimers();
+}
+
+function renderTimers() {
+  const box = $('#timers');
+  document.body.classList.toggle('has-timers', state.timers.length > 0);
+  box.hidden = !state.timers.length;
+  box.innerHTML = state.timers.map(t => `<div class="timer${t.done ? ' done' : ''}${t.left != null ? ' paused' : ''}" data-tid="${t.id}">
+      <div class="timer-label">${esc(t.label)}</div>
+      <div class="timer-time" data-ttime="${t.id}">${t.done ? 'Готово!' : fmtTime(timerLeft(t))}</div>
+      ${t.done ? '' : `<button data-timer-toggle="${t.id}" aria-label="${t.left != null ? 'Продолжить' : 'Пауза'}">${t.left != null ? '▶' : '⏸'}</button>`}
+      <button data-timer-del="${t.id}" aria-label="${t.done ? 'Закрыть' : 'Отменить таймер'}">${t.done ? 'OK' : '✕'}</button>
+      ${t.done ? '' : `<i class="timer-bar" data-tbar="${t.id}" style="width:${100 - timerLeft(t) / t.total * 100}%"></i>`}
+    </div>`).join('');
+}
+
+function tickTimers() {
+  let changed = false;
+  state.timers.forEach(t => {
+    if (t.done) return;
+    const left = timerLeft(t);
+    if (left <= 0) {
+      t.done = true;
+      changed = true;
+      beep();
+      if (navigator.vibrate) navigator.vibrate([400, 200, 400, 200, 400]);
+      toast(`⏰ Готово: ${t.label}`);
+      if (document.hidden) notifyTimer(t.label);
+      return;
+    }
+    const el = document.querySelector(`[data-ttime="${t.id}"]`);
+    if (el) el.textContent = fmtTime(left);
+    const bar = document.querySelector(`[data-tbar="${t.id}"]`);
+    if (bar) bar.style.width = (100 - left / t.total * 100) + '%';
+  });
+  if (changed) { saveTimers(); renderTimers(); }
+}
+setInterval(tickTimers, 500);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) tickTimers(); });
+
+/* ============ Случайный рецепт ============ */
+function openRandom() {
+  const items = getMatches();
+  if (!items.length) { toast('Нет рецептов под эти фильтры'); return; }
+  // С продуктами — сначала то, что можно приготовить сразу, потом то, где есть хотя бы половина
+  let pool = items;
+  if (state.fridge.length) {
+    const ready = items.filter(x => x.e.missing.length === 0);
+    const half = items.filter(x => x.e.score >= 0.5);
+    pool = ready.length >= 3 ? ready : half.length >= 3 ? half : items;
+  }
+  const choices = pool.length > 1 ? pool.filter(x => x.r.id !== state.openId) : pool;
+  const pick = choices[Math.floor(Math.random() * choices.length)];
+  state.random = true;
+  openRecipe(pick.r.id);
 }
 
 /* ============ Вкладки ============ */
@@ -327,7 +628,19 @@ function openRecipe(id, fromHistory = false) {
     const amount = r.amounts[i] ? `<span class="amount">${esc(r.amounts[i])}</span>` : '';
     return `<li class="${cls}"><span class="name">${esc(i)}</span>${amount}</li>`;
   }).join('');
-  $('#m-steps').innerHTML = r.steps.map(s => `<li>${esc(s)}</li>`).join('');
+  $('#m-steps').innerHTML = r.steps.map((s, k) => `<li>${stepHtml(s, r, k + 1)}</li>`).join('');
+  const n = r.nutr;
+  $('#m-nutr').hidden = !n;
+  if (n) {
+    $('#m-nutr').innerHTML = `<div class="nutr-title">На 1 порцию <span class="muted">(примерно)</span></div>
+      <div class="nutr-row">
+        <div><b>${n.k}</b><span>ккал</span></div>
+        <div><b>${n.p}</b><span>белки, г</span></div>
+        <div><b>${n.f}</b><span>жиры, г</span></div>
+        <div><b>${n.c}</b><span>углев., г</span></div>
+      </div>`;
+  }
+  $('#m-random').hidden = !state.random;
   updateModalButtons();
   $('#modal').hidden = false;
   $('.sheet').scrollTop = 0;
@@ -355,6 +668,7 @@ function closeRecipe() {
 
 function hideModal() {
   $('#modal').hidden = true;
+  state.random = false;
   document.body.style.overflow = '';
   state.openId = null;
   if (location.hash.startsWith('#recipe-')) history.replaceState(null, '', location.pathname + location.search);
@@ -394,6 +708,19 @@ function toggleFav() {
   updateModalButtons();
   renderAll();
   toast(was ? 'Убрано из избранного' : 'Добавлено в избранное');
+}
+
+function eatPortion() {
+  const r = RECIPES.find(x => x.id === state.openId);
+  if (!r || !r.nutr) return;
+  const key = addToDiary({ name: r.name, recipeId: r.id, ...r.nutr });
+  const list = state.diary[key];
+  const added = list[list.length - 1];
+  toast(`+${r.nutr.k} ккал в дневник`, 'Отменить', () => {
+    state.diary[key] = (state.diary[key] || []).filter(x => x.id !== added.id);
+    persist();
+    renderDiary();
+  });
 }
 
 function addMissingToShop() {
@@ -478,6 +805,20 @@ document.addEventListener('click', e => {
     return renderShop();
   }
 
+  const tmr = t.closest('[data-timer]');
+  if (tmr) {
+    const r = RECIPES.find(x => x.id === state.openId);
+    return startTimer(Number(tmr.dataset.timer), `${r ? r.name : 'Таймер'} · шаг ${tmr.dataset.step}`);
+  }
+  const tt = t.closest('[data-timer-toggle]');
+  if (tt) return toggleTimer(tt.dataset.timerToggle);
+  const td = t.closest('[data-timer-del]');
+  if (td) return removeTimer(td.dataset.timerDel);
+  const por = t.closest('[data-portion]');
+  if (por) return changePortion(por.dataset.portion, Number(por.dataset.delta));
+  const dd = t.closest('[data-diary-del]');
+  if (dd) return deleteDiaryItem(dd.dataset.diaryDel);
+
   if (t.id === 'toast-btn') {
     const fn = toastAction;
     $('#toast').hidden = true;
@@ -490,6 +831,13 @@ document.addEventListener('click', e => {
   if (t.closest('#m-close') || t === $('#modal')) return closeRecipe();
   if (t.id === 'm-fav') return toggleFav();
   if (t.id === 'm-shop') return addMissingToShop();
+  if (t.id === 'm-eat') return eatPortion();
+  if (t.id === 'm-random' || t.closest('#random-btn')) return openRandom();
+  if (t.id === 'd-prev' || t.id === 'd-next') {
+    const next = shiftDate(state.diaryDate, t.id === 'd-prev' ? -1 : 1);
+    if (next <= todayKey()) { state.diaryDate = next; renderDiary(); }
+    return;
+  }
   if (t.id === 'shop-done') return moveBoughtToFridge();
   if (t.id === 'f-search-clear') {
     $('#f-search').value = '';
@@ -549,6 +897,14 @@ $('#shop-form').addEventListener('submit', e => {
   $('#shop-input').value = '';
 });
 
+$('#dm-form').addEventListener('submit', e => { e.preventDefault(); addManualDiary(); });
+$('#d-goal').addEventListener('change', () => {
+  const v = Math.round(Number($('#d-goal').value));
+  state.goal = v >= 500 && v <= 10000 ? v : state.goal;
+  persist();
+  renderDiary();
+});
+
 ['#f-type', '#f-time', '#f-ready'].forEach(sel => $(sel).addEventListener('change', renderRecipes));
 $('#f-search').addEventListener('input', () => {
   $('#f-search-clear').hidden = !$('#f-search').value;
@@ -581,7 +937,9 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
 }
 
 /* ============ Старт ============ */
+pruneDiary();
 renderAll();
+renderTimers();
 // Если открыли ссылку вида #recipe-12 — сразу показываем рецепт
 {
   const id = recipeFromHash();
