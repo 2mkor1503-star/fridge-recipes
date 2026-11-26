@@ -14,17 +14,31 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <!-- Иконки интерфейса: свой набор, рисуется цветом текста -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-fridge" viewBox="0 0 24 24"><rect x="5.5" y="2.5" width="13" height="19" rx="2"/><path d="M5.5 9.5h13M8.5 5.5v2M8.5 12.5v3"/></symbol>
+    <symbol id="i-pot" viewBox="0 0 24 24"><path d="M4.5 10.5h15v6a4 4 0 0 1-4 4h-7a4 4 0 0 1-4-4z"/><path d="M2.5 12.5h2M19.5 12.5h2M3.5 8h17"/><path d="M10 5.5h4"/><path d="M12 5.5V8"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3.2l2.6 5.5 6 .7-4.4 4.1 1.2 5.9L12 16.5l-5.4 2.9 1.2-5.9-4.4-4.1 6-.7z"/></symbol>
+    <symbol id="i-basket" viewBox="0 0 24 24"><path d="M3 9.5h18l-2 10H5z"/><path d="M8 9.5l3-6M16 9.5l-3-6M9.5 13v3.5M14.5 13v3.5"/></symbol>
+    <symbol id="i-scale" viewBox="0 0 24 24"><path d="M3.5 16a8.5 8.5 0 0 1 17 0"/><path d="M12 16l4-5"/><circle cx="12" cy="16" r="1.2"/><path d="M3.5 20h17"/></symbol>
+    <symbol id="i-dice" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="3.5"/><circle cx="8.5" cy="8.5" r="1.1" fill="currentColor"/><circle cx="12" cy="12" r="1.1" fill="currentColor"/><circle cx="15.5" cy="15.5" r="1.1" fill="currentColor"/></symbol>
+    <symbol id="i-plate" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><circle cx="12" cy="13" r="4.5"/><path d="M12 2.5v2"/></symbol>
+    <symbol id="i-timer" viewBox="0 0 24 24"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 13.5V9.5M10 2.5h4M18.5 6.5l1.5-1.5"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10-6.5z" fill="currentColor"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8.5 5.5v13M15.5 5.5v13"/></symbol>
+    <symbol id="i-carrot" viewBox="0 0 24 24"><path d="M14.5 9.5L4 20.5c-.6.6.2 1.4.8.8L16 11z" fill="#f08a24" stroke="#f08a24"/><path d="M14.5 9.5c.2-2.5 1.5-5 3.5-6.5M15.8 10.5c2-.6 4-.4 5.7.7M15 10c1-2.2 3-3.3 5.5-3.5" stroke="#8fd16a"/></symbol>
+  </svg>
   <header class="top">
-    <div class="brand">🥕 <span>Из холодильника</span></div>
+    <div class="brand"><svg class="ic brand-mark" aria-hidden="true"><use href="#i-carrot"/></svg><span>Из холодильника</span></div>
     <button id="install-btn" class="btn btn-small" hidden>Установить</button>
   </header>
 
   <nav class="tabs" id="tabs" aria-label="Разделы">
-    <button data-tab="fridge" class="active" aria-current="page"><span class="ico">🧊</span><span>Холодильник</span></button>
-    <button data-tab="recipes"><span class="ico">🍳</span><span>Рецепты</span></button>
-    <button data-tab="fav"><span class="ico">⭐</span><span>Избранное</span></button>
-    <button data-tab="shop"><span class="ico">🛒</span><span>Покупки</span><i id="shop-badge" class="badge" hidden>0</i></button>
-    <button data-tab="kbju"><span class="ico">📊</span><span>КБЖУ</span></button>
+    <button data-tab="fridge" class="active" aria-current="page"><span class="ico"><svg class="ic" aria-hidden="true"><use href="#i-fridge"/></svg></span><span>Холодильник</span></button>
+    <button data-tab="recipes"><span class="ico"><svg class="ic" aria-hidden="true"><use href="#i-pot"/></svg></span><span>Рецепты</span></button>
+    <button data-tab="fav"><span class="ico"><svg class="ic" aria-hidden="true"><use href="#i-star"/></svg></span><span>Избранное</span></button>
+    <button data-tab="shop"><span class="ico"><svg class="ic" aria-hidden="true"><use href="#i-basket"/></svg></span><span>Покупки</span><i id="shop-badge" class="badge" hidden>0</i></button>
+    <button data-tab="kbju"><span class="ico"><svg class="ic" aria-hidden="true"><use href="#i-scale"/></svg></span><span>КБЖУ</span></button>
   </nav>
 
   <main>
@@ -61,7 +75,7 @@
         <input id="f-search" type="search" placeholder="Поиск: название или продукт…" aria-label="Поиск рецептов" enterkeyhint="search">
         <button id="f-search-clear" class="search-clear" type="button" aria-label="Очистить поиск" hidden>✕</button>
       </div>
-      <button id="random-btn" class="btn btn-ghost random-btn" type="button" title="Случайный рецепт из подходящих">🎲 <span>Случайный</span></button>
+      <button id="random-btn" class="btn btn-ghost random-btn" type="button" title="Случайный рецепт из подходящих"><svg class="ic" aria-hidden="true"><use href="#i-dice"/></svg> <span>Случайный</span></button>
       </div>
       <div class="filters">
         <label>Тип
@@ -122,6 +136,7 @@
           <div id="d-left" class="kbju-left"></div>
         </div>
         <div class="bar bar-big"><i id="d-bar"></i></div>
+        <div id="d-split" class="split" aria-hidden="true"></div>
         <div id="d-macros" class="macros"></div>
         <label class="goal">Цель на день
           <input id="d-goal" type="number" inputmode="numeric" min="500" max="10000" step="50"> ккал
@@ -158,10 +173,10 @@
       <h3>Приготовление <span class="muted small">— нажми на время, чтобы запустить таймер</span></h3>
       <ol id="m-steps" class="steps"></ol>
       <div class="actions">
-        <button class="btn" id="m-eat">🍽 Съел порцию</button>
+        <button class="btn" id="m-eat"><svg class="ic" aria-hidden="true"><use href="#i-plate"/></svg> Съел порцию</button>
         <button class="btn btn-ghost" id="m-fav"></button>
-        <button class="btn btn-ghost" id="m-shop">🛒 Недостающее в покупки</button>
-        <button class="btn btn-ghost" id="m-random" hidden>🎲 Другой случайный</button>
+        <button class="btn btn-ghost" id="m-shop"><svg class="ic" aria-hidden="true"><use href="#i-basket"/></svg> Недостающее в покупки</button>
+        <button class="btn btn-ghost" id="m-random" hidden><svg class="ic" aria-hidden="true"><use href="#i-dice"/></svg> Другой случайный</button>
       </div>
     </div>
   </div>

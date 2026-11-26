@@ -317,8 +317,13 @@ function renderDiary() {
   $('#d-bar').classList.toggle('over', over);
   // Доля калорий из белков, жиров и углеводов
   const kp = t.p * 4, kf = t.f * 9, kc = t.c * 4, ks = kp + kf + kc || 1;
-  $('#d-macros').innerHTML = [['Белки', t.p, kp, 'p'], ['Жиры', t.f, kf, 'f'], ['Углеводы', t.c, kc, 'c']]
-    .map(([n, g, k, cls]) => `<div class="macro macro-${cls}"><span>${n}</span><b>${fmtN(g)} г</b><small>${items.length ? Math.round(k / ks * 100) : 0}%</small></div>`).join('');
+  const macros = [['Белки', t.p, kp, 'p'], ['Жиры', t.f, kf, 'f'], ['Углеводы', t.c, kc, 'c']];
+  // Одна полоса с долями калорий + подписи с легендой
+  $('#d-split').innerHTML = items.length
+    ? macros.map(([n, , k, cls]) => `<i class="split-${cls}" style="width:${k / ks * 100}%" title="${n}"></i>`).join('')
+    : '';
+  $('#d-macros').innerHTML = macros
+    .map(([n, g, k, cls]) => `<div class="macro"><span><i class="dot split-${cls}"></i>${n}</span><b>${fmtN(g)} г</b><small>${items.length ? Math.round(k / ks * 100) : 0}% калорий</small></div>`).join('');
   if ($('#d-goal') !== document.activeElement) $('#d-goal').value = state.goal;
   $('#d-list').innerHTML = items.length
     ? items.map(it => `<li>
@@ -384,7 +389,7 @@ function durationSeconds(a, b, unit) {
 function stepHtml(text, recipe, stepNo) {
   return esc(text).replace(TIME_RE, (all, a, b, unit) => {
     const secs = durationSeconds(a, b, unit);
-    return `<button class="tmr" type="button" data-timer="${secs}" data-step="${stepNo}" title="Запустить таймер">⏱ ${all}</button>`;
+    return `<button class="tmr" type="button" data-timer="${secs}" data-step="${stepNo}" title="Запустить таймер"><svg class="ic" aria-hidden="true"><use href="#i-timer"/></svg>${all}</button>`;
   });
 }
 
@@ -426,8 +431,8 @@ async function notifyTimer(label) {
   const opts = { body: label, icon: 'icon-192.png', tag: 'timer-' + label, vibrate: [300, 150, 300] };
   try {
     const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
-    if (reg) return reg.showNotification('⏰ Таймер готов', opts);
-    new Notification('⏰ Таймер готов', opts);
+    if (reg) return reg.showNotification('Таймер готов', opts);
+    new Notification('Таймер готов', opts);
   } catch { /* уведомления недоступны */ }
 }
 
@@ -466,7 +471,7 @@ function renderTimers() {
   box.innerHTML = state.timers.map(t => `<div class="timer${t.done ? ' done' : ''}${t.left != null ? ' paused' : ''}" data-tid="${t.id}">
       <div class="timer-label">${esc(t.label)}</div>
       <div class="timer-time" data-ttime="${t.id}">${t.done ? 'Готово!' : fmtTime(timerLeft(t))}</div>
-      ${t.done ? '' : `<button data-timer-toggle="${t.id}" aria-label="${t.left != null ? 'Продолжить' : 'Пауза'}">${t.left != null ? '▶' : '⏸'}</button>`}
+      ${t.done ? '' : `<button data-timer-toggle="${t.id}" aria-label="${t.left != null ? 'Продолжить' : 'Пауза'}"><svg class="ic" aria-hidden="true"><use href="#i-${t.left != null ? 'play' : 'pause'}"/></svg></button>`}
       <button data-timer-del="${t.id}" aria-label="${t.done ? 'Закрыть' : 'Отменить таймер'}">${t.done ? 'OK' : '✕'}</button>
       ${t.done ? '' : `<i class="timer-bar" data-tbar="${t.id}" style="width:${100 - timerLeft(t) / t.total * 100}%"></i>`}
     </div>`).join('');
@@ -482,7 +487,7 @@ function tickTimers() {
       changed = true;
       beep();
       if (navigator.vibrate) navigator.vibrate([400, 200, 400, 200, 400]);
-      toast(`⏰ Готово: ${t.label}`);
+      toast(`Готово: ${t.label}`);
       if (document.hidden) notifyTimer(t.label);
       return;
     }
