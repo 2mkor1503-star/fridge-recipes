@@ -6,10 +6,10 @@
 // а в фоне скачиваются свежие файлы. Если что-то изменилось, страница получает сообщение
 // и предлагает обновиться. Номер версии вручную менять больше не нужно — только если
 // поменялся сам список FILES.
-const CACHE = 'iz-holodilnika-v5';
+const CACHE = 'iz-holodilnika-v6';
 const FONT_CACHE = 'iz-holodilnika-fonts'; // шрифт Golos Text с Google Fonts: качаем один раз и храним
 const FILES = [
-  './', 'index.html', 'style.css', 'app.js', 'recipes.js', 'nutrition.js', 'foods.js', 'scanner.js', 'settings.js',
+  './', 'index.html', 'style.css', 'app.js', 'recipes.js', 'nutrition.js', 'foods.js', 'scanner.js', 'settings.js', 'week.js', 'reminders.js',
   'manifest.json', 'icon-192.png', 'icon-512.png'
 ];
 
@@ -52,6 +52,22 @@ async function revalidate(request, cached) {
   if (changed) await notifyUpdate();
   return fresh;
 }
+
+// Нажали на уведомление (таймер или напоминание о еде) — открываем приложение
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const tab = (e.notification.data && e.notification.data.tab) || '';
+  e.waitUntil((async () => {
+    const list = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const c of list) {
+      if ('focus' in c) {
+        if (tab) c.postMessage({ type: 'open-tab', tab });
+        return c.focus();
+      }
+    }
+    return self.clients.openWindow('./index.html' + (tab ? '?tab=' + tab : ''));
+  })());
+});
 
 self.addEventListener('fetch', e => {
   const req = e.request;

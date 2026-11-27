@@ -120,7 +120,7 @@ function hintScore(r, rem) {
   // Вклад в недостающие БЖУ (вес — насколько сильно не хватает)
   const g = state.goals;
   let macroScore = 0, weights = 0;
-  [['p', 'белка'], ['f', 'жиров'], ['c', 'углеводов']].forEach(([x, word]) => {
+  [['p', 'белка'], ['f', 'жиров'], ['c', 'углеводов']].forEach(([x]) => {
     if (rem[x] == null || !g[x]) return;
     const need = Math.max(0, rem[x]);
     // Белок добрать труднее всего — его недостаток весит больше
@@ -133,36 +133,71 @@ function hintScore(r, rem) {
     if (n[x] > Math.max(need, 0) * 1.3 + 10) score -= 0.25; // сильный перебор по этому макро
   });
   if (weights) score = score * 0.4 + macroScore / weights * 0.6;
-  // Бонус, если всё уже есть в холодильнике
+  if (n.k <= rem.k && n.k >= rem.k * 0.6) reasons.push('закроет почти весь остаток');
+  // Продукты из холодильника: чем больше уже есть, тем выше
   const e = evaluate(r);
-  if (state.fridge.length && e.missing.length === 0) { score += 0.1; reasons.push('всё есть дома'); }
-  else if (state.fridge.length && e.score >= 0.5) score += 0.04;
-  if (n.k <= rem.k && n.k >= rem.k * 0.6 && !reasons.includes('всё есть дома')) reasons.push('закроет почти весь остаток');
-  return { r, score, reasons: reasons.filter(Boolean) };
+  if (state.fridge.length) score += 0.15 * e.score + (e.missing.length === 0 ? 0.1 : 0);
+  return { r, e, score, reasons };
 }
 
+const HINTS_STEP = 5;
+let hintsShown = 0; // сколько добавлено кнопкой «Показать ещё»
+
+function hintItem({ r, e, reasons }) {
+  let home = '';
+  if (state.fridge.length) {
+    home = e.missing.length === 0
+      ? '<span class="hint-home ok">Всё есть дома</span>'
+      : `<span class="hint-home">Есть ${e.have.length} из ${e.need.length}, <span class="lack">не хватает: ${esc(e.missing.slice(0, 3).join(', '))}${e.missing.length > 3 ? '…' : ''}</span></span>`;
+  }
+  return `<li>
+    <button type="button" class="hint" data-hint="${r.id}">
+      <span class="hint-name">${esc(r.name)}</span>
+      <span class="hint-meta">${r.nutr.k} ккал: Б ${r.nutr.p}, Ж ${r.nutr.f}, У ${r.nutr.c}${r.time ? `; ${r.time} мин` : ''}</span>
+      ${home}
+      ${reasons.length ? `<span class="hint-why">${esc(reasons.join(', '))}</span>` : ''}
+    </button></li>`;
+}
+
+let hintsKey = null;
 function renderHints(key, totals) {
+  if (key !== hintsKey) { hintsKey = key; hintsShown = 0; } // другой день — снова коротко
   const box = $('#d-hints');
   const rem = remaining(totals);
   const show = state.settings.hints && key >= todayKey() && rem.k >= 150;
   box.hidden = !show;
   if (!show) return;
-  const picks = RECIPES.map(r => hintScore(r, rem)).filter(Boolean)
-    .sort((a, b) => b.score - a.score).slice(0, 3);
+  const all = RECIPES.map(r => hintScore(r, rem)).filter(Boolean).sort((a, b) => b.score - a.score);
+  const hasFridge = state.fridge.length > 0;
+  // «Из того, что есть дома»: всё есть или есть хотя бы половина продуктов
+  // Внутри — сначала то, для чего есть всё
+  const home = hasFridge ? all.filter(x => x.e.have.length > 0 && x.e.have.length * 2 >= x.e.need.length)
+    .sort((a, b) => (b.e.missing.length === 0) - (a.e.missing.length === 0) || b.score - a.score) : [];
+  const other = all.filter(x => !home.includes(x));
+  const homeN = 4 + hintsShown, otherN = (hasFridge ? 3 : 6) + hintsShown;
+
   const lack = [];
   if (rem.p > 5) lack.push(`белков ${fmtN(rem.p)} г`);
   if (rem.f > 5) lack.push(`жиров ${fmtN(rem.f)} г`);
   if (rem.c > 5) lack.push(`углеводов ${fmtN(rem.c)} г`);
   $('#h-title').textContent = `Чем добрать ${fmtN(rem.k)} ккал`;
-  $('#h-sub').textContent = lack.length ? `Не хватает: ${lack.join(', ')}.`
-    : state.goals.p ? '' : 'Рассчитай норму БЖУ в настройках — подсказки станут точнее.';
-  $('#h-list').innerHTML = picks.length ? picks.map(({ r, reasons }) => `<li>
-      <button type="button" class="hint" data-hint="${r.id}">
-        <span class="hint-name">${esc(r.name)}</span>
-        <span class="hint-meta">${r.nutr.k} ккал: Б ${r.nutr.p}, Ж ${r.nutr.f}, У ${r.nutr.c}${r.time ? `; ${r.time} мин` : ''}</span>
-        ${reasons.length ? `<span class="hint-why">${esc(reasons.join(', '))}</span>` : ''}
-      </button></li>`).join('')
-    : '<li class="muted">Подходящих рецептов на такой остаток нет.</li>';
+  $('#h-sub').textContent = [
+    lack.length ? `Не хватает: ${lack.join(', ')}.` : state.goals.p ? '' : 'Рассчитай норму БЖУ в настройках, и подсказки станут точнее.',
+    hasFridge ? '' : 'Добавь продукты в холодильник, и сверху будут блюда из них.'
+  ].filter(Boolean).join(' ');
+
+  const group = (title, list, n, emptyText) => `<div class="hint-group">
+      ${title ? `<h3>${title}</h3>` : ''}
+      ${list.length ? `<ul class="hint-list">${list.slice(0, n).map(hintItem).join('')}</ul>`
+        : `<p class="hint small">${emptyText}</p>`}
+    </div>`;
+  $('#h-groups').innerHTML = !all.length
+    ? '<p class="hint small">Подходящих рецептов на такой остаток нет.</p>'
+    : hasFridge
+      ? group('Из того, что есть дома', home, homeN, 'Из продуктов в холодильнике под этот остаток ничего не подходит.')
+        + (other.length ? group('Ещё варианты', other, otherN, '') : '')
+      : group('', other, otherN, '');
+  $('#h-more').hidden = home.length <= homeN && other.length <= otherN;
 }
 
 /* ---------- Окно настроек ---------- */
@@ -195,6 +230,7 @@ document.addEventListener('click', e => {
   if (t.closest('#open-settings') || t.closest('#h-settings')) return openSettings();
   if (t.closest('#s-close') || t === $('#settings-modal')) return closeSettings();
   if (t.closest('#calc-apply')) return applyCalc();
+  if (t.closest('#h-more')) { hintsShown += HINTS_STEP; return renderDiary(); }
   const h = t.closest('[data-hint]');
   if (h) {
     // Рецепт из подсказки: в окне сразу выбран текущий приём пищи

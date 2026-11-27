@@ -34,6 +34,12 @@
     <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></symbol>
     <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
     <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></symbol>
+    <symbol id="i-grip" viewBox="0 0 24 24"><circle cx="9" cy="6" r="1.3" fill="currentColor" stroke="none"/><circle cx="15" cy="6" r="1.3" fill="currentColor" stroke="none"/><circle cx="9" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="9" cy="18" r="1.3" fill="currentColor" stroke="none"/><circle cx="15" cy="18" r="1.3" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-shrink" viewBox="0 0 24 24"><path d="M5 14h5v5M19 10h-5V5M10 14l-6 6M14 10l6-6"/></symbol>
+    <symbol id="i-grow" viewBox="0 0 24 24"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></symbol>
+    <symbol id="i-pen" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></symbol>
+    <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></symbol>
     <symbol id="i-carrot" viewBox="0 0 24 24"><path d="M14.5 9.5L4 20.5c-.6.6.2 1.4.8.8L16 11z" fill="#f08a24" stroke="#f08a24"/><path d="M14.5 9.5c.2-2.5 1.5-5 3.5-6.5M15.8 10.5c2-.6 4-.4 5.7.7M15 10c1-2.2 3-3.3 5.5-3.5" stroke="#8fd16a"/></symbol>
   </svg>
   <header class="top">
@@ -126,8 +132,14 @@
     <section id="tab-kbju" class="tab">
       <div class="row-head title-row">
         <h1>Счётчик КБЖУ</h1>
-        <button id="open-settings" class="btn btn-ghost btn-icon" type="button" aria-label="Настройки: норма КБЖУ и подсказки"><svg class="ic" aria-hidden="true"><use href="#i-gear"/></svg></button>
+        <button id="open-settings" class="btn btn-ghost btn-icon" type="button" aria-label="Настройки: норма КБЖУ, подсказки и напоминания"><svg class="ic" aria-hidden="true"><use href="#i-gear"/></svg></button>
       </div>
+      <div class="view-switch" role="group" aria-label="Что показать">
+        <button type="button" data-view="day" aria-pressed="true">День</button>
+        <button type="button" data-view="week" aria-pressed="false">Неделя</button>
+      </div>
+
+      <div id="view-day">
       <div class="day-nav">
         <button id="d-prev" class="btn btn-ghost btn-icon" type="button" aria-label="Предыдущий день">‹</button>
         <div class="day-mid">
@@ -161,7 +173,8 @@
           <button id="h-settings" class="link-btn" type="button">настроить</button>
         </div>
         <p id="h-sub" class="hint small"></p>
-        <ul id="h-list" class="hint-list"></ul>
+        <div id="h-groups"></div>
+        <button id="h-more" class="btn btn-ghost btn-wide h-more" type="button" hidden>Показать ещё варианты</button>
       </section>
 
       <h2>Приёмы пищи</h2>
@@ -185,6 +198,24 @@
         <button class="btn" type="submit">Добавить в дневник</button>
       </form>
       </details>
+      </div>
+
+      <div id="view-week" hidden>
+        <div class="day-nav">
+          <button id="w-prev" class="btn btn-ghost btn-icon" type="button" aria-label="Предыдущая неделя">‹</button>
+          <div class="day-mid">
+            <span id="w-label" class="day-label"></span>
+            <button id="w-now" class="link-btn" type="button" hidden>к этой неделе</button>
+          </div>
+          <button id="w-next" class="btn btn-ghost btn-icon" type="button" aria-label="Следующая неделя">›</button>
+        </div>
+        <p id="w-sum" class="hint w-sum"></p>
+        <div id="w-days" class="week"></div>
+        <div class="week-actions">
+          <button id="w-shop" class="btn btn-ghost btn-wide" type="button" hidden><svg class="ic" aria-hidden="true"><use href="#i-basket"/></svg> Добавить недостающее для меню в покупки</button>
+          <button id="w-copy" class="link-btn" type="button" hidden>Повторить эту неделю на следующую</button>
+        </div>
+      </div>
       <p class="hint fine-print">Штрихкоды и код «Честный знак» ищутся в открытой базе Open Food Facts (нужен интернет). Если товара там нет, перепиши КБЖУ с упаковки один раз — приложение его запомнит. Значения в рецептах и в базе обычных продуктов примерные: они посчитаны по средней пищевой ценности продуктов и указанным количествам.</p>
     </section>
   </main>
@@ -311,6 +342,16 @@
 
       <h3>Подсказки</h3>
       <label class="check switch-row"><input type="checkbox" id="set-hints"> Подсказывать рецепты, чтобы добрать КБЖУ за день</label>
+
+      <h3>Напоминания о еде</h3>
+      <label class="check switch-row"><input type="checkbox" id="rem-on"> Напоминать, когда пора есть</label>
+      <div id="rem-list" class="rem-list"></div>
+      <p id="rem-status" class="hint small rem-status"></p>
+      <div class="rem-actions">
+        <button id="rem-test" class="btn btn-ghost" type="button"><svg class="ic" aria-hidden="true"><use href="#i-bell"/></svg> Проверить</button>
+        <button id="rem-ics" class="btn btn-ghost" type="button"><svg class="ic" aria-hidden="true"><use href="#i-calendar"/></svg> В календарь</button>
+      </div>
+      <p class="hint small">Пока приложение открыто или свёрнуто, напоминание придёт уведомлением. Закрытое приложение браузер будить не умеет. Чтобы напоминания приходили всегда, нажми «В календарь»: скачается файл, открой его, и календарь будет напоминать каждый день в эти часы.</p>
     </div>
   </div>
 
@@ -324,5 +365,7 @@
   <script src="app.js"></script>
   <script src="scanner.js"></script>
   <script src="settings.js"></script>
+  <script src="week.js"></script>
+  <script src="reminders.js"></script>
 </body>
 </html>

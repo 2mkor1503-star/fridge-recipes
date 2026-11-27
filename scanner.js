@@ -160,19 +160,27 @@ async function fetchOff(code) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 9000);
   try {
-    const fields = 'product_name,product_name_ru,generic_name_ru,brands,nutriments,serving_quantity,quantity';
+    const fields = 'product_name,product_name_ru,generic_name_ru,brands,nutriments,serving_quantity,quantity,product_quantity,product_quantity_unit';
     const res = await fetch(`${OFF_URL}${code}.json?fields=${fields}`, { signal: ctrl.signal });
     if (!res.ok) return res.status === 404 ? { notFound: true } : { error: true };
     const data = await res.json();
     if (data.status !== 1 || !data.product) return { notFound: true };
     const p = data.product, n = p.nutriments || {};
-    const kcal = n['energy-kcal_100g'] ?? (n.energy_100g != null ? n.energy_100g / 4.184 : null);
+    const pr = n.proteins_100g, fa = n.fat_100g, ca = n.carbohydrates_100g;
+    const hasMacros = [pr, fa, ca].some(v => v != null && v !== '');
+    // Калории: как есть, из килоджоулей или, если указаны только БЖУ, считаем по ним
+    let kcal = n['energy-kcal_100g'] ?? (n.energy_100g != null ? n.energy_100g / 4.184 : null);
+    if (kcal == null && hasMacros) kcal = (+pr || 0) * 4 + (+fa || 0) * 9 + (+ca || 0) * 4;
     const name = [p.product_name_ru || p.product_name || p.generic_name_ru, p.brands && p.brands.split(',')[0]]
       .filter(Boolean).join(', ');
     const per100 = kcal == null ? null : {
-      k: Math.round(kcal), p: round1(n.proteins_100g || 0), f: round1(n.fat_100g || 0), c: round1(n.carbohydrates_100g || 0)
+      k: Math.round(kcal), p: round1(+pr || 0), f: round1(+fa || 0), c: round1(+ca || 0)
     };
-    return { product: { name, per100, serving: num(p.serving_quantity), quantity: p.quantity || '' } };
+    // Вес всей упаковки — для кнопки «вся упаковка»
+    const unit = String(p.product_quantity_unit || 'g').toLowerCase();
+    const pack = num(p.product_quantity);
+    const packGrams = pack && ['g', 'ml', 'г', 'мл'].includes(unit) && pack >= 5 && pack <= 3000 ? pack : null;
+    return { product: { name, per100, serving: num(p.serving_quantity), pack: packGrams, quantity: p.quantity || '' } };
   } catch {
     return { error: true };
   } finally {
@@ -187,23 +195,58 @@ async function lookupCodes(codes) {
   }
   showFoodStep('loading');
   $('#f-loading').textContent = `Ищу товар ${codes[0]}…`;
-  // 2) Open Food Facts
-  let lastName = '', offline = false;
+  // 2) Open Food Facts: название и КБЖУ сразу
+  let found = null, offline = false;
   for (const c of codes) {
     const r = await fetchOff(c);
     if (r.error) { offline = true; continue; }
-    if (r.product) {
-      if (r.product.per100) {
-        return selectFood({ key: 'c:' + codes[0], code: codes[0], name: r.product.name || `Товар ${codes[0]}`,
-          per100: r.product.per100, piece: null, serving: r.product.serving, src: 'off' });
-      }
-      lastName = r.product.name;
-    }
+    if (r.product && (r.product.per100 || (!found && r.product.name))) found = r.product;
+    if (found && found.per100) break;
   }
-  // 3) не нашли — просим переписать КБЖУ с упаковки
-  selectFood({ key: 'c:' + codes[0], code: codes[0], name: lastName, per100: null, src: 'unknown' });
+  const base = { key: 'c:' + codes[0], code: codes[0], piece: null };
+  if (found && found.per100) {
+    return selectFood({ ...base, name: found.name || `Товар ${codes[0]}`, per100: found.per100,
+      serving: found.serving, pack: found.pack, src: 'off' });
+  }
+  // 3) Есть только название — КБЖУ подставляем примерно, по похожему обычному продукту
+  const est = found && found.name ? estimateByName(found.name) : null;
+  if (est) {
+    selectFood({ ...base, name: found.name, per100: { ...est.per100 }, piece: est.piece, pack: found.pack,
+      src: 'estimate', estimateFrom: est.name });
+    toast('КБЖУ подставлены примерно — сверь с упаковкой');
+    return;
+  }
+  // 4) Ничего не нашли — просим переписать КБЖУ с упаковки
+  selectFood({ ...base, name: found ? found.name : '', per100: null, pack: found && found.pack, src: 'unknown' });
   toast(offline ? 'Нет связи с базой товаров — введи КБЖУ с упаковки'
     : 'Товара нет в базе — перепиши КБЖУ с упаковки, приложение его запомнит');
+}
+
+// Подбор похожего продукта из базы по названию товара:
+// «Молоко ультрапастеризованное 3,2% Простоквашино» → «Молоко 3,2%»
+function estimateByName(name) {
+  const text = norm(name).replace(/[«»"'()/]/g, ' ');
+  const words = text.split(/[\s,.]+/).filter(w => w.length >= 3);
+  const pct = (text.match(/(\d+(?:[.,]\d+)?)\s*%/) || [])[1];
+  // Короткие слова — целиком с окончанием до 2 букв («хлеба», но не «батончик» для «батон»),
+  // длинные — по первым пяти буквам («молоко» и «молока»)
+  const same = (x, w) => w.length <= 5 ? x.startsWith(w) && x.length - w.length <= 2 : x.startsWith(w.slice(0, 5));
+  const first = words[0] || ''; // первое слово названия обычно и есть вид продукта
+  let best = null, bestScore = 0;
+  BASE_FOODS.forEach(f => {
+    const fw = norm(f.name).split(' ');
+    if (!words.some(w => same(w, fw[0]))) return; // главное слово должно совпасть
+    let score = 2 + (same(first, fw[0]) ? 1 : 0), miss = 0;
+    fw.slice(1).forEach(w => {
+      if (/%$/.test(w)) {
+        if (pct && w.replace('%', '').replace('.', ',') === pct.replace('.', ',')) score += 1.5; else miss++;
+      } else if (words.some(x => same(x, w))) score += 1;
+      else miss++;
+    });
+    score -= miss * 0.3;
+    if (score > bestScore) { bestScore = score; best = f; }
+  });
+  return best;
 }
 
 /* ---------- Поиск по названию ---------- */
@@ -215,6 +258,7 @@ function allFoods() {
 function renderFoodResults() {
   const q = norm($('#f-q').value);
   const box = $('#f-results');
+  const qWords = q ? q.split(' ') : [];
   let list;
   if (!q) {
     list = food.recent.map(k => allFoods().find(x => x.key === k)).filter(Boolean);
@@ -227,11 +271,32 @@ function renderFoodResults() {
       .slice(0, 30);
     $('#f-results-title').textContent = '';
   }
-  box.innerHTML = list.length
-    ? list.map(x => `<li><button type="button" class="f-item" data-food="${esc(x.key)}">
+  // Готовые блюда из рецептов — добавляются порцией, удобно для меню на неделю
+  const dishes = q ? RECIPES.filter(r => r.nutr && qWords.every(w => norm(r.name).includes(w))).slice(0, 6) : [];
+  const dishHtml = dishes.map(r => `<li><button type="button" class="f-item" data-food-recipe="${r.id}">
+        <span>${esc(r.name)} <small class="f-tag f-tag-dish">блюдо</small></span>
+        <small>${r.nutr.k} ккал, порция</small></button></li>`).join('');
+  box.innerHTML = list.length || dishes.length
+    ? dishHtml + list.map(x => `<li><button type="button" class="f-item" data-food="${esc(x.key)}">
         <span>${esc(x.name)}${x.src !== 'base' ? ' <small class="f-tag">мой</small>' : ''}</span>
         <small>${x.per100 ? `${x.per100.k} ккал` : ''}</small></button></li>`).join('')
     : q ? `<li class="empty">Не нашлось. <button type="button" class="link-btn" id="f-new">Добавить свой продукт «${esc($('#f-q').value.trim())}»</button></li>` : '';
+}
+
+// Блюдо из рецептов → порция в выбранный приём пищи
+function addDish(id) {
+  const r = RECIPES.find(x => x.id === Number(id));
+  if (!r || !r.nutr) return;
+  const meal = food.meal || mealByTime();
+  const key = addToDiary({ name: r.name, recipeId: r.id, ...r.nutr }, { meal });
+  const list = state.diary[key];
+  const added = list[list.length - 1];
+  closeFood();
+  toast(`${whereLabel(key, meal)}: ${r.name}`, 'Отменить', () => {
+    state.diary[key] = (state.diary[key] || []).filter(x => x.id !== added.id);
+    persist();
+    renderDiary();
+  });
 }
 
 /* ---------- Выбор продукта и вес ---------- */
@@ -243,23 +308,26 @@ function selectFood(item) {
   showFoodStep('weigh');
   $('#f-name').textContent = item.name || 'Новый продукт';
   $('#f-src').textContent = item.src === 'off' ? `Open Food Facts, штрихкод ${item.code}`
-    : item.src === 'base' ? 'Обычный продукт, средние значения'
-      : item.code ? `Штрихкод ${item.code}` : 'Мой продукт';
+    : item.src === 'estimate' ? `Название из Open Food Facts. КБЖУ примерно как у «${item.estimateFrom}» — сверь с упаковкой`
+      : item.src === 'base' ? 'Обычный продукт, средние значения'
+        : item.code ? `Штрихкод ${item.code}` : 'Мой продукт';
   $('#f-pname-wrap').hidden = !unknown && !!item.name;
   $('#f-pname').value = item.name || '';
   const per = item.per100 || {};
   const show = v => v == null ? '' : String(v).replace('.', ',');
   $('#f-k').value = show(per.k); $('#f-p').value = show(per.p); $('#f-f').value = show(per.f); $('#f-c').value = show(per.c);
-  $('#f-per100').classList.toggle('need', unknown);
+  $('#f-per100').classList.toggle('need', unknown || item.src === 'estimate');
   $('#f-per100-hint').hidden = item.src === 'base';
   $('#f-remember-wrap').hidden = item.src === 'base';
   $('#f-remember').checked = true;
-  // Вес по умолчанию: 1 шт, порция с упаковки или 100 г
-  const grams = item.lastGrams || item.piece || item.serving || 100;
+  // Вес по умолчанию: 1 шт, порция с упаковки, маленькая упаковка или 100 г
+  // Маленькую упаковку (йогурт, батончик) обычно съедают целиком — её и подставляем
+  const grams = item.lastGrams || item.piece || item.serving || (item.pack && item.pack <= 250 ? item.pack : 100);
   $('#f-grams').value = String(grams).replace('.', ',');
   const presets = [];
   if (item.piece) presets.push([item.piece, '1 шт'], [item.piece * 2, '2 шт']);
   if (item.serving && item.serving !== item.piece) presets.push([item.serving, 'порция']);
+  if (item.pack && item.pack !== item.serving) presets.push([item.pack, 'вся упаковка']);
   [50, 100, 150, 200, 250].forEach(g => presets.push([g, `${g} г`]));
   $('#f-presets').innerHTML = presets.map(([g, label]) =>
     `<button type="button" class="chip" data-grams-preset="${g}">${label}${label.endsWith('г') ? '' : ` (${Math.round(g)} г)`}</button>`).join('');
@@ -305,7 +373,7 @@ function submitFood(e) {
   if (item.src !== 'base' && $('#f-remember').checked) {
     key = item.code ? 'c:' + item.code : (item.key && item.key.startsWith('m:') ? item.key : 'm:' + newId());
     food.my[key] = { key, code: item.code || null, name, per100: per, piece: item.piece || null,
-      serving: item.serving || null, lastGrams: g, src: item.code ? 'barcode' : 'my' };
+      serving: item.serving || null, pack: item.pack || null, lastGrams: g, src: item.code ? 'barcode' : 'my' };
   }
   if (key) food.recent = [key, ...food.recent.filter(k => k !== key)].slice(0, 12);
   saveFoods();
@@ -391,6 +459,8 @@ document.addEventListener('click', e => {
   if (t.closest('#f-new')) {
     return selectFood({ key: null, name: $('#f-q').value.trim(), per100: null, src: 'my' });
   }
+  const dish = t.closest('[data-food-recipe]');
+  if (dish) return addDish(dish.dataset.foodRecipe);
   const item = t.closest('[data-food]');
   if (item) {
     const x = allFoods().find(f => f.key === item.dataset.food);

@@ -295,7 +295,7 @@ function dateLabel(key) {
 }
 const fmtN = n => Math.round(n).toLocaleString('ru-RU');
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-const PLAN_DAYS = 14; // на сколько дней вперёд можно планировать
+const PLAN_DAYS = 27; // на сколько дней вперёд можно планировать (около четырёх недель)
 
 // Приёмы пищи
 const MEALS = [['breakfast', 'Завтрак'], ['lunch', 'Обед'], ['snack', 'Перекус'], ['dinner', 'Ужин']];
@@ -415,6 +415,7 @@ function renderDiary() {
       : 'В этот день записей нет.';
   $('#d-copy').hidden = !items.length;
   if (typeof renderHints === 'function') renderHints(key, t);
+  if (typeof renderWeek === 'function') renderWeek();
 }
 
 // Повторить меню дня на следующий день (удобно планировать)
@@ -575,17 +576,147 @@ function removeTimer(id) {
   renderTimers();
 }
 
+// Панель таймеров можно свернуть и перетащить; положение запоминается
+const timerUi = { mini: false, fx: null, fy: null, ...load('timerUi', {}) };
+let timerEdit = null; // id таймера, у которого правят название
+
 function renderTimers() {
   const box = $('#timers');
+  // Если название сейчас правят — не теряем набранный текст
+  const input = timerEdit && box.querySelector(`[data-timer-input="${timerEdit}"]`);
+  const draft = input ? input.value : null;
   document.body.classList.toggle('has-timers', state.timers.length > 0);
   box.hidden = !state.timers.length;
-  box.innerHTML = state.timers.map(t => `<div class="timer${t.done ? ' done' : ''}${t.left != null ? ' paused' : ''}" data-tid="${t.id}">
-      <div class="timer-label">${esc(t.label)}</div>
+  box.classList.toggle('mini', timerUi.mini);
+  if (!state.timers.length) { timerEdit = null; box.innerHTML = ''; return; }
+  const n = state.timers.length;
+  box.innerHTML = `<div class="timers-head" data-timers-drag title="Перетащи, чтобы подвинуть">
+      <svg class="ic grip" aria-hidden="true"><use href="#i-grip"/></svg>
+      <span class="timers-title">${n > 1 ? `Таймеры: ${n}` : 'Таймер'}</span>
+      <button type="button" class="timers-mini" data-timers-mini aria-label="${timerUi.mini ? 'Развернуть таймеры' : 'Свернуть таймеры'}" title="${timerUi.mini ? 'Развернуть' : 'Свернуть'}">
+        <svg class="ic" aria-hidden="true"><use href="#i-${timerUi.mini ? 'grow' : 'shrink'}"/></svg></button>
+    </div>` + state.timers.map(t => {
+    const editing = t.id === timerEdit && !timerUi.mini;
+    return `<div class="timer${t.done ? ' done' : ''}${t.left != null ? ' paused' : ''}" data-tid="${t.id}"${timerUi.mini ? ` title="${esc(t.label)}"` : ''}>
+      <div class="timer-label">${editing
+        ? `<input class="timer-input" type="text" data-timer-input="${t.id}" value="${esc(draft != null ? draft : t.label)}" maxlength="60" aria-label="Название таймера" enterkeyhint="done">`
+        : esc(t.label)}</div>
       <div class="timer-time" data-ttime="${t.id}">${t.done ? 'Готово!' : fmtTime(timerLeft(t))}</div>
+      ${editing ? '' : `<button class="timer-edit" data-timer-edit="${t.id}" aria-label="Изменить название" title="Изменить название"><svg class="ic" aria-hidden="true"><use href="#i-pen"/></svg></button>`}
       ${t.done ? '' : `<button data-timer-toggle="${t.id}" aria-label="${t.left != null ? 'Продолжить' : 'Пауза'}"><svg class="ic" aria-hidden="true"><use href="#i-${t.left != null ? 'play' : 'pause'}"/></svg></button>`}
-      <button data-timer-del="${t.id}" aria-label="${t.done ? 'Закрыть' : 'Отменить таймер'}">${t.done ? 'OK' : '✕'}</button>
+      <button class="timer-del" data-timer-del="${t.id}" aria-label="${t.done ? 'Закрыть' : 'Отменить таймер'}">${t.done ? 'OK' : '✕'}</button>
       ${t.done ? '' : `<i class="timer-bar" data-tbar="${t.id}" style="width:${100 - timerLeft(t) / t.total * 100}%"></i>`}
-    </div>`).join('');
+    </div>`;
+  }).join('');
+  placeTimers();
+  const inp = box.querySelector('[data-timer-input]');
+  if (inp && document.activeElement !== inp) { inp.focus(); if (draft == null) inp.select(); }
+}
+
+// Поставить панель туда, куда её перетащили (доли от свободного места — переживает поворот экрана)
+function placeTimers(x, y) {
+  const box = $('#timers');
+  if (x == null && timerUi.fx == null) {
+    box.classList.remove('placed');
+    box.style.left = box.style.top = '';
+    return;
+  }
+  box.classList.add('placed');
+  const w = box.offsetWidth, h = box.offsetHeight;
+  const maxX = Math.max(0, innerWidth - w - 8), maxY = Math.max(0, innerHeight - h - 8);
+  if (x == null) { x = timerUi.fx * maxX + 8; y = timerUi.fy * maxY + 8; }
+  x = Math.min(Math.max(8, x), maxX + 8);
+  y = Math.min(Math.max(8, y), maxY + 8);
+  box.style.left = x + 'px';
+  box.style.top = y + 'px';
+  return { fx: maxX ? (x - 8) / maxX : 0, fy: maxY ? (y - 8) / maxY : 0 };
+}
+
+function saveTimerUi() { save('timerUi', timerUi); }
+
+function commitTimerLabel(id, value) {
+  const t = state.timers.find(x => x.id === id);
+  const v = String(value).replace(/\s+/g, ' ').trim();
+  if (t && v && v !== t.label) { t.label = v; saveTimers(); }
+}
+
+function finishTimerEdit(commit) {
+  const id = timerEdit;
+  if (!id) return;
+  const inp = $(`#timers [data-timer-input="${id}"]`);
+  const t = state.timers.find(x => x.id === id);
+  if (inp && commit) commitTimerLabel(id, inp.value);
+  else if (inp && t) inp.value = t.label; // отмена: вернуть старое, чтобы потеря фокуса его не сохранила
+  timerEdit = null;
+  renderTimers();
+}
+
+{
+  const box = $('#timers');
+  let drag = null;
+  box.addEventListener('pointerdown', e => {
+    const head = e.target.closest('[data-timers-drag]');
+    if (!head || e.target.closest('button') || e.button > 0) return;
+    const r = box.getBoundingClientRect();
+    drag = { dx: e.clientX - r.left, dy: e.clientY - r.top, moved: false };
+    head.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  });
+  box.addEventListener('pointermove', e => {
+    if (!drag) return;
+    drag.moved = true;
+    box.classList.add('dragging');
+    const pos = placeTimers(e.clientX - drag.dx, e.clientY - drag.dy);
+    timerUi.fx = pos.fx; timerUi.fy = pos.fy;
+  });
+  const end = () => {
+    if (!drag) return;
+    if (drag.moved) saveTimerUi();
+    drag = null;
+    box.classList.remove('dragging');
+  };
+  box.addEventListener('pointerup', end);
+  box.addEventListener('pointercancel', end);
+  // Двойное нажатие на заголовок — вернуть панель на место
+  box.addEventListener('dblclick', e => {
+    if (!e.target.closest('[data-timers-drag]') || e.target.closest('button')) return;
+    timerUi.fx = timerUi.fy = null;
+    saveTimerUi();
+    placeTimers();
+  });
+  // С клавиатуры: стрелки на кнопке «Свернуть» двигают панель
+  box.addEventListener('keydown', e => {
+    if (e.target.matches('[data-timer-input]')) {
+      if (e.key === 'Enter') { e.preventDefault(); finishTimerEdit(true); }
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finishTimerEdit(false); }
+      return;
+    }
+    const step = { ArrowLeft: [-24, 0], ArrowRight: [24, 0], ArrowUp: [0, -24], ArrowDown: [0, 24] }[e.key];
+    if (!step || !e.target.closest('[data-timers-mini]')) return;
+    e.preventDefault();
+    const r = box.getBoundingClientRect();
+    const pos = placeTimers(r.left + step[0], r.top + step[1]);
+    timerUi.fx = pos.fx; timerUi.fy = pos.fy;
+    saveTimerUi();
+  });
+  // Ушли из поля (нажали в другое место) — сохраняем название
+  box.addEventListener('focusout', e => {
+    if (!e.target.matches('[data-timer-input]')) return;
+    const id = e.target.dataset.timerInput;
+    commitTimerLabel(id, e.target.value);
+    if (timerEdit === id) { timerEdit = null; setTimeout(renderTimers, 0); }
+  });
+  box.addEventListener('click', e => {
+    if (e.target.closest('[data-timers-mini]')) {
+      timerUi.mini = !timerUi.mini;
+      timerEdit = null;
+      saveTimerUi();
+      return renderTimers();
+    }
+    const ed = e.target.closest('[data-timer-edit]');
+    if (ed) { timerEdit = ed.dataset.timerEdit; renderTimers(); }
+  });
+  window.addEventListener('resize', () => { if (!box.hidden) placeTimers(); });
 }
 
 function tickTimers() {
